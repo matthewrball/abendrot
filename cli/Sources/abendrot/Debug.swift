@@ -243,7 +243,8 @@ enum CornerRadii {
 
 /// What `debug fullscreen` adds to a menu-level window's row (#38): WindowServer's tag bits, how far
 /// its shadow box reaches past each edge (left/top/right/bottom, negative when inside the window),
-/// and whether the app may take the window for a padded menu, by the same rule the app uses.
+/// and whether the app may take the window for a padded menu, by the same rule the app uses: not
+/// when it reports a radius, and not when its app raised it (the floating tag in `tags`).
 /// `radius` is the reported radius as `CornerRadii` reads it; the verdict normalises it the way
 /// the app does, so a radius of 80 pt or more counts as none.
 enum MenuLevelDetail {
@@ -259,11 +260,19 @@ enum MenuLevelDetail {
                 text += " shadow " + reach.map { String(format: "%g", Double($0)) }.joined(separator: "/")
             }
         }
-        // The app keeps a reported radius only when it is usable (finite, above 0, under 80 pt).
+        // The app keeps a reported radius only when it is usable (finite, above 0, under 80 pt), and
+        // never takes a window its app raised for a menu.
         let window = WindowHolePolicy.Window(
             bounds: bounds, layer: WindowHolePolicy.popUpMenuLayer, owner: 0,
-            cornerRadius: radius.flatMap { WindowHolePolicy.usableCornerRadius($0) })
-        text += window.canBePaddedMenu ? " padded menu: possible" : " padded menu: no (reports a radius)"
+            cornerRadius: radius.flatMap { WindowHolePolicy.usableCornerRadius($0) },
+            isRaisedByItsApp: tags.map { WindowHolePolicy.raisedByItsApp(tags: $0) } ?? false)
+        if window.canBePaddedMenu {
+            text += " padded menu: possible"
+        } else if window.cornerRadius != nil {
+            text += " padded menu: no (reports a radius)"
+        } else {
+            text += " padded menu: no (raised by its app)"
+        }
         return text
     }
 }

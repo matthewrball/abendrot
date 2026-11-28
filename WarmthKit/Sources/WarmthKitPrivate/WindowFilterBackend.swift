@@ -310,9 +310,10 @@ public final class WindowFilterBackend: WarmthBackend, ExcludedWindowFilter {
         guard let raw = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
             as? [[String: Any]] else { return [] }
         let panelNumbers = Set(panels.values.map(\.windowNumber))
-        let reported = Self.cornerRadii(of: raw.compactMap { $0[kCGWindowNumber as String] as? Int })
+        let reported = Self.cornerRadiiAndRaised(of: raw.compactMap { $0[kCGWindowNumber as String] as? Int })
         reportsCornerRadii = reported != nil
-        let radii = reported ?? [:]
+        let radii = reported?.radii ?? [:]
+        let raised = reported?.raised ?? []
         return raw.compactMap { window in
             guard let boundsDict = window[kCGWindowBounds as String] as? [String: Any],
                   var rect = CGRect(dictionaryRepresentation: boundsDict as CFDictionary) else { return nil }
@@ -351,7 +352,8 @@ public final class WindowFilterBackend: WarmthBackend, ExcludedWindowFilter {
                 isRegularApp: regular,
                 isMeasured: measured,
                 cornerRadius: radius,
-                isStageManager: bundleID(for: owner) == Self.stageManagerBundleID
+                isStageManager: bundleID(for: owner) == Self.stageManagerBundleID,
+                isRaisedByItsApp: raised.contains(number)
             )
         }
     }
@@ -361,18 +363,24 @@ public final class WindowFilterBackend: WarmthBackend, ExcludedWindowFilter {
     /// on-screen window costs well under a tenth of a millisecond. Older macOS has no such query,
     /// so every radius stays unknown and the hole keeps the titled-window radius as before.
     /// Nil when this macOS has no such query, so a missing radius means nothing. A value that
-    /// `WindowHolePolicy.usableCornerRadius` refuses is left out, as unknown.
-    private static func cornerRadii(of numbers: [Int]) -> [Int: CGFloat]? {
+    /// `WindowHolePolicy.usableCornerRadius` refuses is left out, as unknown. The same query reads
+    /// WindowServer's tags: `raised` holds the windows that carry the floating tag of an app window
+    /// raised above the normal level (`WindowHolePolicy.raisedByItsApp`), which menu windows did
+    /// not carry on macOS 26.7.3 (#38).
+    private static func cornerRadiiAndRaised(of numbers: [Int]) -> (radii: [Int: CGFloat], raised: Set<Int>)? {
         let listed = numbers.filter { $0 > 0 && $0 <= Int(UInt32.max) }
-        guard !listed.isEmpty else { return [:] }
+        guard !listed.isEmpty else { return ([:], []) }
         let ids = listed.map { UInt32($0) }
         var values = [Double](repeating: 0, count: ids.count)
-        guard WKCopyWindowCornerRadii(ids, ids.count, &values) else { return nil }
+        var tags = [UInt64](repeating: 0, count: ids.count)
+        guard WKCopyWindowCornerRadiiAndTags(ids, ids.count, &values, &tags) else { return nil }
         var radii: [Int: CGFloat] = [:]
-        for (number, value) in zip(listed, values) {
-            if let radius = WindowHolePolicy.usableCornerRadius(value) { radii[number] = radius }
+        var raised: Set<Int> = []
+        for (index, number) in listed.enumerated() {
+            if let radius = WindowHolePolicy.usableCornerRadius(values[index]) { radii[number] = radius }
+            if WindowHolePolicy.raisedByItsApp(tags: tags[index]) { raised.insert(number) }
         }
-        return radii
+        return (radii, raised)
     }
 
     /// One of this app's windows, in CoreGraphics global space. A normal window is its frame. A

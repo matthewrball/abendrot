@@ -3,14 +3,16 @@ import Foundation
 import CoreGraphics
 @testable import WarmthCore
 
-// How #37's menu margin is kept once one is known. When one still clean reading above the margin
-// could raise it, it was raised for good, since macOS 27 never proves there is no margin:
+// How #37's menu margin is kept once one is known. macOS 27 never proves there is no margin, so a
+// still reading above the margin would raise it for good, and two windows read more than the
+// margin:
 // - With 75 stored, a tall pop-up whose body is pinned to the top of the screen (body top y 4 or 0)
-// and held 0.5 s stored 105 or 109. On macOS 26.7.3 no real AppKit menu started above the menu
+// and held 0.5 s reads 105 or 109. On macOS 26.7.3 no real AppKit menu started above the menu
 // line while the bar was listed; macOS 27 is unverified.
-// - Ghostty's quick terminal stalled 0.2 s mid-slide, top at y -60, stored 94.
+// - Ghostty's quick terminal stalled 0.2 s mid-slide, top at y -60, reads 94 where its floating tag
+// cannot be read (on macOS 26 and later its raised panel reads no margin, #38).
 // So a larger reading raises a known margin only when another window agrees. The reporter's steps
-// are in MenuMarginV3Tests. Stillness is timed on an injected clock, not counted in samples, and a
+// are in MenuMarginKeepingTests. Stillness is timed on an injected clock, not counted in samples, and a
 // gap in sampling restarts it; a proof of no margin forgets the session's readings.
 // Display, menu bar and menus are the reporter's (macOS 27.2.1, 1512 x 982 pt, 33 pt menu bar).
 
@@ -73,7 +75,7 @@ private func record(_ margin: CGFloat) -> MenuMarginMemory.Record {
 }
 
 @Suite("Menu margin: agreement once a margin is known, and stillness on a clock (#37)")
-struct MenuMarginV31Tests {
+struct MenuMarginAgreementTests {
 
     // MARK: A larger reading needs a second window once a margin is known
 

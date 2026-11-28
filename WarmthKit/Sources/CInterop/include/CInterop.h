@@ -39,6 +39,11 @@ bool WKComposeNativeColorMatrix(const float baseline[9], float red, float green,
  * query. */
 bool WKCopyWindowCornerRadii(const uint32_t *windowIDs, size_t count, double *radii);
 
+/* The same query, also writing each window's WindowServer tag bits to `tags` (when not NULL) in
+ * the same order: 0 where the window is gone or this macOS cannot read them. The tags come back by
+ * value, so nothing is owned. */
+bool WKCopyWindowCornerRadiiAndTags(const uint32_t *windowIDs, size_t count, double *radii, uint64_t *tags);
+
 /* Direct-distribution compositor backdrop for the window filter. Private objects are built
  * defensively in Objective-C so exceptions never cross into Swift. Gains are in [0, 1]. */
 bool WKWindowFilterAvailable(void);

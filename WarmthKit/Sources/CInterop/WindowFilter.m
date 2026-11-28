@@ -118,6 +118,7 @@ typedef CFTypeRef (*WKWindowQueryResultCopyWindows)(CFTypeRef query);
 typedef bool (*WKWindowIteratorAdvance)(CFTypeRef iterator);
 typedef uint32_t (*WKWindowIteratorGetWindowID)(CFTypeRef iterator);
 typedef CFArrayRef (*WKWindowIteratorCopyCornerRadii)(CFTypeRef iterator);
+typedef uint64_t (*WKWindowIteratorGetTags)(CFTypeRef iterator);
 static pthread_once_t cornerRadiiOnce = PTHREAD_ONCE_INIT;
 static WKMainConnectionID cornerConnectionID;
 static WKWindowQueryWindows queryWindows;
@@ -125,6 +126,7 @@ static WKWindowQueryResultCopyWindows queryResultCopyWindows;
 static WKWindowIteratorAdvance iteratorAdvance;
 static WKWindowIteratorGetWindowID iteratorGetWindowID;
 static WKWindowIteratorCopyCornerRadii iteratorCopyCornerRadii;
+static WKWindowIteratorGetTags iteratorGetTags;
 
 static void loadCornerRadii(void) {
     void *skyLight = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY | RTLD_LOCAL);
@@ -138,6 +140,8 @@ static void loadCornerRadii(void) {
     if (!iteratorCopyCornerRadii) {
         iteratorCopyCornerRadii = (WKWindowIteratorCopyCornerRadii)dlsym(skyLight, "SLSWindowIteratorGetCornerRadii");
     }
+    // Optional: without it the tags read 0 and every window keeps the radius-only rules.
+    iteratorGetTags = (WKWindowIteratorGetTags)dlsym(skyLight, "SLSWindowIteratorGetTags");
 }
 
 /// The largest finite radius in a radii array, or 0.
@@ -158,6 +162,10 @@ static double largestRadius(CFArrayRef values) {
 }
 
 bool WKCopyWindowCornerRadii(const uint32_t *windowIDs, size_t count, double *radii) {
+    return WKCopyWindowCornerRadiiAndTags(windowIDs, count, radii, NULL);
+}
+
+bool WKCopyWindowCornerRadiiAndTags(const uint32_t *windowIDs, size_t count, double *radii, uint64_t *tags) {
     // The radii calls return a new array the caller owns on macOS 26, where that was checked.
     // Elsewhere their ownership is unknown, so the query is not made.
     if (@available(macOS 26, *)) {} else { return false; }
@@ -185,6 +193,9 @@ bool WKCopyWindowCornerRadii(const uint32_t *windowIDs, size_t count, double *ra
     CFRelease(query);
     if (!iterator) return false;
     for (size_t index = 0; index < count; index++) radii[index] = 0;
+    if (tags) {
+        for (size_t index = 0; index < count; index++) tags[index] = 0;
+    }
     // The iterator need not follow the order asked for, so match by window ID. Usually it does,
     // and the next slot is checked first.
     size_t next = 0;
@@ -193,12 +204,16 @@ bool WKCopyWindowCornerRadii(const uint32_t *windowIDs, size_t count, double *ra
         CFArrayRef values = iteratorCopyCornerRadii(iterator);
         double radius = largestRadius(values);
         if (values) CFRelease(values);
+        uint64_t bits = (tags && iteratorGetTags) ? iteratorGetTags(iterator) : 0;
         if (next < count && windowIDs[next] == windowID) {
+            if (tags) tags[next] = bits;
             radii[next++] = radius;
             continue;
         }
         for (size_t index = 0; index < count; index++) {
-            if (windowIDs[index] == windowID) radii[index] = radius;
+            if (windowIDs[index] != windowID) continue;
+            radii[index] = radius;
+            if (tags) tags[index] = bits;
         }
     }
     CFRelease(iterator);

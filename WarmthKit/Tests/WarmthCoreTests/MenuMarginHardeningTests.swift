@@ -10,7 +10,7 @@ import CoreGraphics
 // could never come down.
 // What is kept here are the proofs: the menu inside a proving window lies on its own display, and
 // only the front app's menu with a menu's corner proves there is no margin. How readings are kept
-// across samples and launches is in MenuMarginV3Tests.swift. Display and menus are the reporter's
+// across samples and launches is in MenuMarginKeepingTests.swift. Display and menus are the reporter's
 // (macOS 27.2.1, 1512 x 982 pt, 33 pt menu bar).
 
 private typealias Window = WindowHolePolicy.Window
@@ -126,7 +126,7 @@ struct MenuMarginHardeningTests {
 
         // A menu against the left edge of the display to the right: its window reaches back over the
         // built-in display, but the menu is on its own display. Its part above that display's top
-        // edge lies on the built-in one, so the reading is ambiguous (MenuMarginV3Tests).
+        // edge lies on the built-in one, so the reading is ambiguous (MenuMarginKeepingTests).
         let besideWindow = CGRect(x: 1437, y: 51, width: 300, height: 400)
         let beside = [menu(besideWindow), rightBar, bar]
         #expect(proof(beside, displays: [builtIn, rightDisplay]) == padded(75, besideWindow, ambiguous: true))

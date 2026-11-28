@@ -4,14 +4,14 @@ import CoreGraphics
 @testable import WarmthCore
 
 // How #37's menu margin is kept:
-// - When a margin had to be confirmed by a second menu, a session with one menu-bar menu stored
-// nothing, so #37's own steps still showed the box after a relaunch. The first menu-bar menu is
-// stored.
-// - Two menus opened at one height near the top confirmed and stored a smaller margin. No reading
-// lowers the margin; only a proof of no margin does.
-// - A window that slides at the menu level from above the top edge reads a different margin every
-// frame (Ghostty's quick terminal: a borderless, non-activating panel raised to `.popUpMenu` for
-// its slide, from `y = visibleFrame.maxY`). Every reading now has to hold still first.
+// - The first still reading from a menu-bar menu is stored, so #37's own steps (one menu-bar menu,
+// then a relaunch) show no box.
+// - No reading lowers the margin, however many agree: two menus opened at one height near the top
+// read less. Only a proof of no margin lowers it.
+// - Every reading has to hold still first. A window that slides at the menu level from above the
+// top edge reads a different margin every frame where its floating tag cannot be read (Ghostty's
+// quick terminal: a borderless, non-activating panel raised to `.popUpMenu` for its slide, from
+// `y = visibleFrame.maxY`; on macOS 26 and later its raised panel reads no margin, #38).
 // Display, menu bar and menus are the reporter's (macOS 27.2.1, 1512 x 982 pt, 33 pt menu bar).
 
 private typealias Window = WindowHolePolicy.Window
@@ -106,7 +106,7 @@ private let slideIn: [CGRect] = (0...12).map { frame in
 }
 
 @Suite("Menu margin: what is kept, what raises it and what lowers it (#37)")
-struct MenuMarginV3Tests {
+struct MenuMarginKeepingTests {
 
     // MARK: The first menu-bar menu is kept
 

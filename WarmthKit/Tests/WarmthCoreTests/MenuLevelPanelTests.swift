@@ -239,13 +239,11 @@ struct MenuLevelPanelTests {
         #expect(!isNeutral(region, CGPoint(x: menu.midX, y: menu.midY)))
     }
 
-    @Test("A menu-level window with no known radius is still taken for a padded menu, as in 1.1.19")
+    @Test("A menu-level window with no known radius and no floating tag is still taken for a padded menu")
     func unknownRadiusKeepsTheMenuRule() {
-        // What happens to an alert that reports no radius: without other evidence it cannot be told
-        // from a padded menu, so it is cut at the menu inside it with the menu's corner. This is the
-        // box in the reporter's screenshot: LuLu 4.5.7 makes its titled alert clear behind a glass
-        // view, and such a window reports radius 0 (a stand-in on macOS 26.6; the box's 13 pt
-        // corners on 27.2.1). Nothing in the window list was found to tell it from a menu.
+        // A window that reports no radius and that its app did not raise cannot be told from a
+        // padded menu, so it is cut at the menu inside it with the menu's corner. That was LuLu's
+        // box in 1.1.20, before its floating tag was read.
         for reported: CGFloat? in [nil, 0, -.infinity, .nan] {
             let region = WindowHolePolicy.neutralRegion(
                 windows: [luluAlert(radius: reported), menuBar],
@@ -253,6 +251,136 @@ struct MenuLevelPanelTests {
             #expect(sameRegion(region, WindowHolePolicy.roundedInterior(
                 alert.insetBy(dx: margin, dy: margin), radius: WindowHolePolicy.paddedMenuCornerRadius)))
         }
+    }
+
+    // MARK: Windows their app raised (the floating tag)
+
+    /// LuLu's glass alert as the reporter's 1.1.20 listed it on macOS 27.2.1: radius 0 and tags
+    /// `0x2001004c2802`, which carry the floating tag.
+    private func raisedGlassAlert(owner: Int32 = lulu, regular: Bool = true, bounds: CGRect = alert,
+                                  radius: CGFloat? = 0) -> WindowHolePolicy.Window {
+        WindowHolePolicy.Window(bounds: bounds, layer: WindowHolePolicy.popUpMenuLayer, owner: owner,
+                                isRegularApp: regular, cornerRadius: radius,
+                                isRaisedByItsApp: WindowHolePolicy.raisedByItsApp(tags: 0x2001_004c_2802))
+    }
+
+    @Test("The floating tag is bit 1 of WindowServer's tags, and a real menu's tags do not carry it")
+    func floatingTagBit() {
+        #expect(WindowHolePolicy.raisedByItsApp(tags: 0x2001_004c_2802))  // LuLu's alert, 27.2.1
+        #expect(WindowHolePolicy.raisedByItsApp(tags: 0x1_004c_2802))     // glass stand-in, 26.7.3
+        #expect(WindowHolePolicy.raisedByItsApp(tags: 0x2))
+        #expect(!WindowHolePolicy.raisedByItsApp(tags: 0x41_400f_2c80))   // a real context menu, 26.7.3
+        #expect(!WindowHolePolicy.raisedByItsApp(tags: 0x1))              // the document tag
+        #expect(!WindowHolePolicy.raisedByItsApp(tags: 0))
+        #expect(!raisedGlassAlert().canBePaddedMenu)
+        #expect(!WindowHolePolicy.Window(bounds: alert, layer: WindowHolePolicy.popUpMenuLayer, owner: lulu,
+                                         cornerRadius: 0, isRaisedByItsApp: true).canBePaddedMenu)
+        #expect(WindowHolePolicy.Window(bounds: alert, layer: WindowHolePolicy.popUpMenuLayer, owner: lulu,
+                                        cornerRadius: 0).canBePaddedMenu)
+    }
+
+    @Test("LuLu's raised glass alert is neutral at its own bounds, at the titled corner, not 75 pt inside")
+    func raisedGlassAlertIsNeutralAtItsBounds() {
+        for reported: CGFloat? in [nil, 0] {
+            let region = WindowHolePolicy.neutralRegion(
+                windows: [raisedGlassAlert(radius: reported), menuBar],
+                owner: lulu, display: display, cornerRadius: 16, menuMargin: margin)
+            // As before LuLu raises it, while it is an ordinary window at layer 0.
+            let atLayerZero = WindowHolePolicy.neutralRegion(
+                windows: [.init(bounds: alert, layer: 0, owner: lulu, cornerRadius: reported), menuBar],
+                owner: lulu, display: display, cornerRadius: 16, menuMargin: margin)
+            #expect(sameRegion(region, WindowHolePolicy.roundedInterior(alert, radius: 16)))
+            #expect(sameRegion(region, atLayerZero))
+            for point in band(alert) {
+                #expect(isNeutral(region, point), "band point \(point)")
+            }
+            expectTilesMatch(region)
+        }
+    }
+
+    @Test("LuLu's raised alert stays neutral at its bounds after LuLu loses focus, as a floating window")
+    func unfocusedRaisedAlertIsNeutralAtItsBounds() {
+        let front = CGRect(x: 20, y: 700, width: 300, height: 200)
+        let region = WindowHolePolicy.neutralRegion(
+            windows: [raisedGlassAlert(), menuBar, .init(bounds: front, layer: 0, owner: terminal, cornerRadius: 16)],
+            owner: terminal, display: display, cornerRadius: 16, floatingOwners: [lulu], menuMargin: margin)
+        #expect(sameRegion(region, WindowHolePolicy.roundedInterior(alert, radius: 16)
+            + WindowHolePolicy.roundedInterior(front, radius: 16)))
+    }
+
+    @Test("Another app's raised glass alert stays warm at its whole bounds over an excluded window")
+    func otherAppsRaisedAlertOccludesAtItsBounds() {
+        let windows: [WindowHolePolicy.Window] = [
+            raisedGlassAlert(),
+            menuBar,
+            .init(bounds: terminalWindow, layer: 0, owner: terminal, cornerRadius: 16),
+        ]
+        let region = WindowHolePolicy.neutralRegion(
+            windows: windows, owner: terminal, display: display, cornerRadius: 16, menuMargin: margin)
+        // No radius is known, so it is cut square, like any warm window that reports none.
+        let expected = area(WindowHolePolicy.roundedInterior(terminalWindow, radius: 16)) - alert.width * alert.height
+        #expect(abs(area(region) - expected) < 1e-6)
+        for point in band(alert) + [CGPoint(x: alert.midX, y: alert.midY)] {
+            #expect(!isNeutral(region, point), "alert point \(point)")
+        }
+        expectTilesMatch(region)
+        let noMargin = WindowHolePolicy.neutralRegion(
+            windows: windows, owner: terminal, display: display, cornerRadius: 16, menuMargin: 0)
+        let identical = region == noMargin
+        #expect(identical)
+    }
+
+    @Test("A raised window proves nothing about the margin, wherever it sits and whatever it reports")
+    func raisedWindowProvesNothing() {
+        // Placed where a padded menu-bar menu would start, 75 pt above the line under the menu bar.
+        let hanging = CGRect(x: 249, y: -41, width: 510, height: 278)
+        let displays: [CGRect] = [display]
+        func proof(_ windows: [WindowHolePolicy.Window]) -> WindowHolePolicy.MenuMarginProof? {
+            WindowHolePolicy.menuMarginProof(in: windows, displays: displays, titledRadius: 16, frontOwner: lulu)
+        }
+        for reported: CGFloat? in [nil, 0] {
+            let raised = raisedGlassAlert(bounds: hanging, radius: reported)
+            let reading: CGFloat? = WindowHolePolicy.observedMenuMargin(in: [raised, menuBar], displays: displays)
+            #expect(reading == nil)
+            #expect(proof([raised, menuBar]) == nil)
+        }
+        // Flush under the menu bar with a menu's 12 pt corner it would read as an unpadded menu-bar
+        // menu of the front app, and clear a remembered margin. Raised, it proves nothing.
+        let flush = CGRect(x: 249, y: 34, width: 360, height: 128)
+        let rounded = raisedGlassAlert(bounds: flush, radius: 12)
+        #expect(proof([rounded, menuBar]) == nil)
+        var menu = rounded
+        menu.isRaisedByItsApp = false
+        #expect(proof([menu, menuBar]) == .unpadded)
+        // Beside a real padded menu it does not change the margin the menu proves, though counted it
+        // would read more (94: its top is 94 pt above the line under the menu bar).
+        let finderMenu = WindowHolePolicy.Window(
+            bounds: finderMenuWindow, layer: WindowHolePolicy.popUpMenuLayer, owner: finder, cornerRadius: 0)
+        let higher = CGRect(x: 600, y: -60, width: 400, height: 300)
+        let beside: [WindowHolePolicy.Window] = [raisedGlassAlert(bounds: higher), finderMenu, menuBar]
+        let besideReading: CGFloat? = WindowHolePolicy.observedMenuMargin(in: beside, displays: displays)
+        #expect(besideReading == margin)
+        #expect(proof(beside) == .padded(margin, window: finderMenuWindow, ambiguous: false))
+        var counted = raisedGlassAlert(bounds: higher)
+        counted.isRaisedByItsApp = false
+        let countedReading: CGFloat? = WindowHolePolicy.observedMenuMargin(in: [counted, menuBar], displays: displays)
+        #expect(countedReading == 94)
+    }
+
+    @Test("An accessory app's raised window hanging from the menu bar does not make its app a menu owner")
+    func raisedWindowMakesNoMenuOwner() {
+        let excluded = CGRect(x: 60, y: 40, width: 1100, height: 800)
+        let hanging = CGRect(x: 600, y: -41, width: 400, height: 300)
+        let overlay = CGRect(x: 200, y: 400, width: 300, height: 250)
+        let region = WindowHolePolicy.neutralRegion(windows: [
+            raisedGlassAlert(owner: menuBarApp, regular: false, bounds: hanging),
+            .init(bounds: overlay, layer: WindowHolePolicy.popUpMenuLayer, owner: menuBarApp, isRegularApp: false),
+            menuBar,
+            .init(bounds: excluded, layer: 0, owner: terminal),
+        ], owner: terminal, display: display, menuMargin: margin)
+        let whole: [CGRect] = [excluded]
+        let untouched = region == whole
+        #expect(untouched)
     }
 
     // MARK: Proving the margin

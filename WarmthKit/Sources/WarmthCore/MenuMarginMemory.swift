@@ -43,7 +43,8 @@ extension WindowHolePolicy {
     /// menu bar shows the front app's menus, and its corner is 12 pt against the titled 16. A titled
     /// window or panel an app raised to the menu level and put flush under the menu bar reports the
     /// titled corner (16 pt) or the panel's (15 pt), and another app's window is no menu-bar menu, so
-    /// neither proves anything. A padded macOS 27 menu window reports radius 0, so a padded submenu
+    /// neither proves anything. Nor does any window its app raised (`Window.isRaisedByItsApp`),
+    /// whatever corner it reports. A padded macOS 27 menu window reports radius 0, so a padded submenu
     /// or context menu that happens to start on that line proves nothing either. Neither do
     /// accessory apps (notch tools, menu-bar extras), this app's measured windows or popovers,
     /// which are not on the menu level.
@@ -60,7 +61,7 @@ extension WindowHolePolicy {
             let menuTop = menuBar.maxY + menuGapBelowMenuBar
             for window in windows
             where window.layer == popUpMenuLayer && window.isRegularApp && !window.isMeasured
-                && window.owner == frontOwner {
+                && !window.isRaisedByItsApp && window.owner == frontOwner {
                 let bounds = window.bounds
                 guard window.alpha > 0.01, let radius = window.knownCornerRadius, radius < widestMenuCorner,
                       abs(bounds.minY - menuTop) <= menuAttachSlack else { continue }
@@ -98,8 +99,8 @@ extension WindowHolePolicy {
 /// `note` is given, however many samples came in between, and with no gap between samples longer
 /// than `sampleGap`. A menu stays where it opened. A window
 /// that slides in from above the top edge at the menu level reads a different margin at every
-/// frame (Ghostty's quick terminal is raised to the menu level for its slide), and so does a
-/// window being dragged.
+/// frame (Ghostty's quick terminal is raised to the menu level for its slide, where WindowServer's
+/// tags cannot show it was raised), and so does a window being dragged.
 /// - While no margin is known, a clean reading that counts sets it, and it is stored at once: the
 /// first menu-bar menu proves it for every launch.
 /// - Once one is known, a larger reading raises it only when another window of a different shape
@@ -115,9 +116,9 @@ extension WindowHolePolicy {
 ///
 /// What remains, all of it pinned by tests:
 /// - The first reading that counts on a new build is believed alone. If it comes from a still window
-/// parked above the top edge at the menu level (a quick terminal stalled mid-slide), that margin
-/// is stored, and no menu lowers it. So is a margin that two still windows of different shapes
-/// agree on above the true one.
+/// parked above the top edge at the menu level (a quick terminal stalled mid-slide, where
+/// WindowServer's tags cannot show it was raised), that margin is stored, and no menu lowers it.
+/// So is a margin that two still windows of different shapes agree on above the true one.
 /// - Menus pinned to the top of the screen. A probe of real AppKit menus on macOS 26.7.3 for #37:
 /// while the menu bar was listed, no menu started above the menu line (lowest CG minY 34), across
 /// 60-item pop-ups with the first, middle and last item selected, 80-item context menus at the

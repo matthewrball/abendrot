@@ -27,6 +27,10 @@ public enum WindowHolePolicy {
         /// Owned by Stage Manager (`com.apple.WindowManager`), which lists a window of its own at
         /// the bounds of each thumbnail in its strip.
         public var isStageManager: Bool
+        /// An app window raised above the normal level, drawn to its bounds: WindowServer's
+        /// floating tag (`raisedByItsApp(tags:)`), which menu windows did not carry on macOS 26.7.3.
+        /// False where the tags cannot be read.
+        public var isRaisedByItsApp: Bool
 
         public init(
             bounds: CGRect,
@@ -36,7 +40,8 @@ public enum WindowHolePolicy {
             isRegularApp: Bool = true,
             isMeasured: Bool = false,
             cornerRadius: CGFloat? = nil,
-            isStageManager: Bool = false
+            isStageManager: Bool = false,
+            isRaisedByItsApp: Bool = false
         ) {
             self.bounds = bounds
             self.layer = layer
@@ -46,6 +51,7 @@ public enum WindowHolePolicy {
             self.isMeasured = isMeasured
             self.cornerRadius = cornerRadius
             self.isStageManager = isStageManager
+            self.isRaisedByItsApp = isRaisedByItsApp
         }
 
         /// `cornerRadius` when it is a usable radius.
@@ -58,18 +64,33 @@ public enum WindowHolePolicy {
         /// that WindowServer reports a corner radius for: WindowServer rounds a window at its own
         /// bounds, so the window is drawn to its edges and carries no transparent margin. A padded
         /// menu's window reports none (macOS 27.2: radius 0, the menu drawn inside it). Apps raise
-        /// ordinary windows to the menu level too, such as LuLu's connection alert. A window made
-        /// clear behind a glass view reports no radius either (LuLu 4.5.7's alert; a stand-in reads
-        /// 0 on macOS 26.6), so it still counts as a possible menu.
+        /// ordinary windows to the menu level too, such as LuLu's connection alert, and a window
+        /// made clear behind a glass view reports no radius either (LuLu 4.5.7's alert, radius 0 on
+        /// macOS 27.2.1). Such a window carries the floating tag (`isRaisedByItsApp`), which menu
+        /// windows did not carry on macOS 26.7.3, so it is false for it too.
         public var canBePaddedMenu: Bool {
-            knownCornerRadius == nil
+            knownCornerRadius == nil && !isRaisedByItsApp
         }
+    }
+
+    /// WindowServer's floating tag bit. AppKit sets it on any of its windows whose level is above
+    /// normal (`setLevel`, a floating panel, a child of a raised window) in place of the document
+    /// tag (bit 0), and clears it at the normal level. Menu windows did not carry it on macOS
+    /// 26.7.3: a context menu reads tags `0x41400f2c80`, a menu-bar menu `0x40000041400f6c00`. A
+    /// titled glass alert raised to the menu level reads `0x1004c2802` there, and LuLu's alert
+    /// reads `0x2001004c2802` on macOS 27.2.1 (#38).
+    static let floatingTag: UInt64 = 1 << 1
+
+    /// Whether WindowServer's `tags` for a window carry the floating tag (`floatingTag`).
+    public static func raisedByItsApp(tags: UInt64) -> Bool {
+        tags & floatingTag != 0
     }
 
     /// `kCGPopUpMenuWindowLevel`: menus, context menus, and menu-bar extra windows. On some Macs
     /// the window is the menu. On others it carries a wide transparent margin on every side, and
     /// the window list reports nothing that tells the two apart. See `observedMenuMargin`. Apps
-    /// also raise ordinary windows to this level; see `Window.canBePaddedMenu`.
+    /// also raise ordinary windows to this level, and those can be told apart; see
+    /// `Window.canBePaddedMenu`.
     public static let popUpMenuLayer = Int(CGWindowLevelForKey(.popUpMenuWindow))
 
     /// `kCGMainMenuWindowLevel`: the menu bar, one window per display that shows it.
