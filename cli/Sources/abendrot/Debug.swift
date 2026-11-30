@@ -244,7 +244,8 @@ enum CornerRadii {
 /// What `debug fullscreen` adds to a menu-level window's row (#38): WindowServer's tag bits, how far
 /// its shadow box reaches past each edge (left/top/right/bottom, negative when inside the window),
 /// and whether the app may take the window for a padded menu, by the same rule the app uses: not
-/// when it reports a radius, and not when its app raised it (the floating tag in `tags`).
+/// when it reports a radius, and not when its app raised it (the floating tag without tag bit 30
+/// in `tags`).
 /// `radius` is the reported radius as `CornerRadii` reads it; the verdict normalises it the way
 /// the app does, so a radius of 80 pt or more counts as none.
 enum MenuLevelDetail {

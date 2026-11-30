@@ -264,19 +264,72 @@ struct MenuLevelPanelTests {
                                 isRaisedByItsApp: WindowHolePolicy.raisedByItsApp(tags: 0x2001_004c_2802))
     }
 
-    @Test("The floating tag is bit 1 of WindowServer's tags, and a real menu's tags do not carry it")
+    @Test("A raised window carries the floating tag (bit 1) without bit 30, and no menu read so far does")
     func floatingTagBit() {
         #expect(WindowHolePolicy.raisedByItsApp(tags: 0x2001_004c_2802))  // LuLu's alert, 27.2.1
         #expect(WindowHolePolicy.raisedByItsApp(tags: 0x1_004c_2802))     // glass stand-in, 26.7.3
+        #expect(WindowHolePolicy.raisedByItsApp(tags: 0x2001_004d_2002))  // nonactivating panel, 26.7.3
         #expect(WindowHolePolicy.raisedByItsApp(tags: 0x2))
         #expect(!WindowHolePolicy.raisedByItsApp(tags: 0x41_400f_2c80))   // a real context menu, 26.7.3
+        #expect(!WindowHolePolicy.raisedByItsApp(tags: 0x4000_0041_400f_6c00))  // a menu-bar menu, 26.7.3
+        // Finder's padded menu-bar and context menus on macOS 27.2.1 carry the floating tag, and
+        // bit 30 with it.
+        #expect(!WindowHolePolicy.raisedByItsApp(tags: 0x1_400d_2082))
+        #expect(!WindowHolePolicy.raisedByItsApp(tags: 0x1_400c_2082))   // a raised window's child, 26.7.3
+        // A titled window raised with canBecomeVisibleWithoutLogin, 26.6: a possible menu, as in 1.1.20.
+        #expect(!WindowHolePolicy.raisedByItsApp(tags: 0x2001_404c_2002))
+        #expect(!WindowHolePolicy.raisedByItsApp(tags: 0x4000_0002))
+        #expect(!WindowHolePolicy.raisedByItsApp(tags: 0x4000_0000))
         #expect(!WindowHolePolicy.raisedByItsApp(tags: 0x1))              // the document tag
         #expect(!WindowHolePolicy.raisedByItsApp(tags: 0))
+        #expect(!WindowHolePolicy.raisedByItsApp(tags: .max))
         #expect(!raisedGlassAlert().canBePaddedMenu)
         #expect(!WindowHolePolicy.Window(bounds: alert, layer: WindowHolePolicy.popUpMenuLayer, owner: lulu,
                                          cornerRadius: 0, isRaisedByItsApp: true).canBePaddedMenu)
         #expect(WindowHolePolicy.Window(bounds: alert, layer: WindowHolePolicy.popUpMenuLayer, owner: lulu,
                                         cornerRadius: 0).canBePaddedMenu)
+    }
+
+    @Test("The reporter's macOS 27 Finder menus, which carry the floating tag, are cut at the menu and prove the margin")
+    func macOS27MenusWithFloatingTag() {
+        // As the reporter's 1.1.20 listed them on macOS 27.2.1: radius 0, tags 0x1400d2082, no
+        // WindowServer shadow (the menu draws its own inside the window).
+        let tags: UInt64 = 0x1_400d_2082
+        let menuBarMenu = CGRect(x: -37, y: -41, width: 352, height: 372)
+        let contextMenu = CGRect(x: 249, y: 383, width: 366, height: 455)
+        func menu(_ bounds: CGRect) -> WindowHolePolicy.Window {
+            WindowHolePolicy.Window(bounds: bounds, layer: WindowHolePolicy.popUpMenuLayer, owner: finder,
+                                    cornerRadius: 0, isRaisedByItsApp: WindowHolePolicy.raisedByItsApp(tags: tags))
+        }
+        #expect(menu(menuBarMenu).canBePaddedMenu)
+        #expect(menu(contextMenu).canBePaddedMenu)
+
+        // Finder in front, Finder's menu-bar menu open: neutral at the menu inside the window only.
+        let body = menuBarMenu.insetBy(dx: margin, dy: margin)
+        #expect(body == CGRect(x: 38, y: 34, width: 202, height: 222))
+        let region = WindowHolePolicy.neutralRegion(windows: [menu(menuBarMenu), menuBar],
+                                                    owner: finder, display: display, cornerRadius: 16, menuMargin: margin)
+        #expect(sameRegion(region, WindowHolePolicy.roundedInterior(
+            body.intersection(display), radius: WindowHolePolicy.paddedMenuCornerRadius)))
+        #expect(!isNeutral(region, CGPoint(x: menuBarMenu.minX + 50, y: menuBarMenu.maxY - 30)))
+
+        // The menu-bar menu proves the 75 pt margin, as it did before its tags were read.
+        let displays: [CGRect] = [display]
+        let reading: CGFloat? = WindowHolePolicy.observedMenuMargin(in: [menu(menuBarMenu), menuBar], displays: displays)
+        #expect(reading == margin)
+        #expect(WindowHolePolicy.menuMarginProof(in: [menu(menuBarMenu), menuBar], displays: displays,
+                                                 titledRadius: 16, frontOwner: finder)
+            == .padded(margin, window: menuBarMenu, ambiguous: false))
+
+        // Finder's context menu over an excluded window stays warm at the menu, not at its window.
+        let window = menu(contextMenu)
+        let excluded = CGRect(x: 100, y: 300, width: 900, height: 600)
+        let overExcluded = WindowHolePolicy.neutralRegion(windows: [
+            window, menuBar, .init(bounds: excluded, layer: 0, owner: terminal, cornerRadius: 16),
+        ], owner: terminal, display: display, cornerRadius: 16, menuMargin: margin)
+        let inner = contextMenu.insetBy(dx: margin, dy: margin)
+        #expect(!isNeutral(overExcluded, CGPoint(x: inner.midX, y: inner.midY)))
+        #expect(isNeutral(overExcluded, CGPoint(x: contextMenu.minX + 30, y: contextMenu.midY)))
     }
 
     @Test("LuLu's raised glass alert is neutral at its own bounds, at the titled corner, not 75 pt inside")

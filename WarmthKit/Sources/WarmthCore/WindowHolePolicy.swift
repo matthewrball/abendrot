@@ -28,8 +28,8 @@ public enum WindowHolePolicy {
         /// the bounds of each thumbnail in its strip.
         public var isStageManager: Bool
         /// An app window raised above the normal level, drawn to its bounds: WindowServer's
-        /// floating tag (`raisedByItsApp(tags:)`), which menu windows did not carry on macOS 26.7.3.
-        /// False where the tags cannot be read.
+        /// floating tag without tag bit 30 (`raisedByItsApp(tags:)`). Every menu window read so far
+        /// carries bit 30. False where the tags cannot be read.
         public var isRaisedByItsApp: Bool
 
         public init(
@@ -66,8 +66,9 @@ public enum WindowHolePolicy {
         /// menu's window reports none (macOS 27.2: radius 0, the menu drawn inside it). Apps raise
         /// ordinary windows to the menu level too, such as LuLu's connection alert, and a window
         /// made clear behind a glass view reports no radius either (LuLu 4.5.7's alert, radius 0 on
-        /// macOS 27.2.1). Such a window carries the floating tag (`isRaisedByItsApp`), which menu
-        /// windows did not carry on macOS 26.7.3, so it is false for it too.
+        /// macOS 27.2.1). Such a window carries the floating tag without tag bit 30
+        /// (`isRaisedByItsApp`), which no menu window read on macOS 26.7.3 or 27.2.1 did, so it is
+        /// false for it too.
         public var canBePaddedMenu: Bool {
             knownCornerRadius == nil && !isRaisedByItsApp
         }
@@ -76,14 +77,29 @@ public enum WindowHolePolicy {
     /// WindowServer's floating tag bit. AppKit sets it on any of its windows whose level is above
     /// normal (`setLevel`, a floating panel, a child of a raised window) in place of the document
     /// tag (bit 0), and clears it at the normal level. Menu windows did not carry it on macOS
-    /// 26.7.3: a context menu reads tags `0x41400f2c80`, a menu-bar menu `0x40000041400f6c00`. A
-    /// titled glass alert raised to the menu level reads `0x1004c2802` there, and LuLu's alert
-    /// reads `0x2001004c2802` on macOS 27.2.1 (#38).
+    /// 26.7.3 (a context menu reads tags `0x41400f2c80`, a menu-bar menu `0x40000041400f6c00`), but
+    /// they do on macOS 27.2.1: Finder's padded menu-bar and context menus both read `0x1400d2082`.
+    /// A titled glass alert raised to the menu level reads `0x1004c2802` on macOS 26.7.3, and
+    /// LuLu's alert reads `0x2001004c2802` on macOS 27.2.1 (#38).
     static let floatingTag: UInt64 = 1 << 1
 
-    /// Whether WindowServer's `tags` for a window carry the floating tag (`floatingTag`).
+    /// Bit 30 of WindowServer's tags. SkyLight's own tag names call it PermittedBeforeLogin, and
+    /// `NSWindow.canBecomeVisibleWithoutLogin` sets it (macOS 26.6); why AppKit sets it on menus is
+    /// not known. Every menu window read carried it (19 kinds on macOS 26.7.3, Finder's menu-bar and
+    /// context menus on 27.2.1), and so did popovers and child windows (`0x1400c2082`, a raised
+    /// window's child, on 26.7.3). No top-level window an app raised carried it on 26.7.3 (titled,
+    /// borderless, clear, panel or HUD, at levels from floating to screen saver), nor did LuLu's alert
+    /// on 27.2.1, unless its app lets it show at the login window (`0x2001404c2002` on 26.6). It is
+    /// not the attached-window tag (bit 7), which menu-bar menus and long context menus lacked on 26.7.3.
+    static let permittedBeforeLoginTag: UInt64 = 1 << 30
+
+    /// Whether WindowServer's `tags` show a window its app raised above the normal level: the
+    /// floating tag (`floatingTag`) without bit 30 (`permittedBeforeLoginTag`). Every menu read so
+    /// far carries bit 30, on macOS 27.2.1 too, so none of them is taken for one. A raised window's
+    /// child, or a raised window its app lets show at the login window, is not taken for one either
+    /// and may be taken for a padded menu, as in 1.1.20.
     public static func raisedByItsApp(tags: UInt64) -> Bool {
-        tags & floatingTag != 0
+        tags & floatingTag != 0 && tags & permittedBeforeLoginTag == 0
     }
 
     /// `kCGPopUpMenuWindowLevel`: menus, context menus, and menu-bar extra windows. On some Macs

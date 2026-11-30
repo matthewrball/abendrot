@@ -376,9 +376,9 @@ public final class WindowFilterBackend: WarmthBackend, ExcludedWindowFilter {
     /// so every radius stays unknown and the hole keeps the titled-window radius as before.
     /// Nil when this macOS has no such query, so a missing radius means nothing. A value that
     /// `WindowHolePolicy.usableCornerRadius` refuses is left out, as unknown. The same query reads
-    /// WindowServer's tags: `raised` holds the windows that carry the floating tag of an app window
-    /// raised above the normal level (`WindowHolePolicy.raisedByItsApp`), which menu windows did
-    /// not carry on macOS 26.7.3 (#38).
+    /// WindowServer's tags: `raised` holds the windows their app raised above the normal level
+    /// (`WindowHolePolicy.raisedByItsApp`): the floating tag without tag bit 30, which every menu
+    /// window read on macOS 26.7.3 and 27.2.1 carried (#38).
     private static func cornerRadiiAndRaised(of numbers: [Int]) -> (radii: [Int: CGFloat], raised: Set<Int>)? {
         let listed = numbers.filter { $0 > 0 && $0 <= Int(UInt32.max) }
         guard !listed.isEmpty else { return ([:], []) }

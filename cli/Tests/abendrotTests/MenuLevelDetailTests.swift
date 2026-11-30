@@ -42,6 +42,17 @@ struct MenuLevelDetailTests {
             == " tags 0x1 padded menu: possible")
     }
 
+    @Test("The reporter's macOS 27 Finder menus carry the floating tag and are still possible padded menus")
+    func macOS27MenuIsAMenu() {
+        // `x -37 y -41 352x372 radius 0 tags 0x1400d2082 shadow 0/0/0/0`, as 1.1.20 printed it.
+        let menu = CGRect(x: -37, y: -41, width: 352, height: 372)
+        #expect(MenuLevelDetail.text(bounds: menu, radius: 0, tags: 0x1_400d_2082, shadow: menu)
+            == " tags 0x1400d2082 shadow 0/0/0/0 padded menu: possible")
+        // The same window without bit 30 would be one its app raised.
+        #expect(MenuLevelDetail.text(bounds: menu, radius: 0, tags: 0x1_000d_2082, shadow: menu)
+            == " tags 0x1000d2082 shadow 0/0/0/0 padded menu: no (raised by its app)")
+    }
+
     @Test("Tags print in hex and the shadow as how far it reaches past each edge")
     func tagsAndShadow() {
         // A titled window's shadow box on macOS 26.6, with tags that carry no floating tag.
