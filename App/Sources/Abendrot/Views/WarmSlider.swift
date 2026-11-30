@@ -16,6 +16,10 @@ struct WarmSlider: View {
     /// When provided (the popover's main slider), the Warmth row shows this Kelvin readout inline,
     /// with an info tooltip. Other callers pass nil (they have their own readouts).
     var kelvin: Kelvin?
+    /// While the screen is neutral (a timed pause, or a pause that holds every screen, #40), the
+    /// readout keeps the Kelvin row's space, so nothing below it moves when a pause starts or
+    /// ends, and says why the screen is neutral instead.
+    var neutralReadout: NeutralReadout? = nil
     /// Show the header row above the slider (the "Warmth" label + any Kelvin ticker). Onboarding passes
     /// false — its step already shows a big Kelvin readout + a "Set your warmth" heading, so the label is
     /// redundant — while keeping the full-size (non-compact) track + thumb.
@@ -86,7 +90,7 @@ struct WarmSlider: View {
             }
         }
         .overlay(alignment: .topLeading) {
-            if showKelvinInfo, kelvin != nil {
+            if showKelvinInfo, kelvin != nil, neutralReadout == nil {
                 kelvinTooltip
                     .offset(y: 88)
                     .transition(.scale(scale: 0.9, anchor: .topLeading).combined(with: .opacity))
@@ -97,45 +101,87 @@ struct WarmSlider: View {
         // Surface the press/drag state so callers can gate animations (onboarding silences the
         // blue-light % roll during a live drag, but lets it animate on discrete changes).
         .onChange(of: isPressing) { pressing in onPressingChanged(pressing) }
+        // A pause can begin with the pointer resting on the hidden ⓘ: do not bring its tooltip back after.
+        .onChange(of: neutralReadout) { readout in if readout != nil { showKelvinInfo = false } }
     }
 
     // MARK: Warmth ticker (big "gas-price" Kelvin readout + info tooltip, above the slider)
+
+    struct NeutralReadout: Equatable {
+        /// The large line in the Kelvin's place.
+        var headline: String
+        /// Why the screen is neutral, in the blue-light line's place. A long one shrinks a little,
+        /// then truncates in the middle, so the readout keeps its height.
+        var caption: String
+    }
 
     private var warmthTicker: some View {
         VStack(alignment: .leading, spacing: 2) {
             SectionLabel(headerTitle)
             if let kelvin {
-                let displayKelvin = interactionStrength
-                    .map { WarmthLevel(strength: $0).kelvin(warmestPoint: model.state.warmestPoint) }
-                    ?? kelvin
-                // Big lit "price-board" numerals — tabular so the value ticks cleanly as you drag. The
-                // "what is Kelvin?" ⓘ sits to the RIGHT of the K, with the readout it explains.
-                HStack(alignment: .firstTextBaseline, spacing: 1) {
-                    Text(displayKelvin.displayValue.formatted(.number))
-                        .font(Theme.Typography.serif(42))
-                        .monospacedDigit()
-                    Text("K")
-                        .font(Theme.Typography.serif(23))
-                        .foregroundStyle(Theme.Color.accentText)
-                    Image(systemName: "info.circle")
-                        .font(.system(size: 13))
-                        .foregroundStyle(showKelvinInfo ? Theme.Color.accentText : Theme.Color.textFaint)
-                        .onHover { showKelvinInfo = $0 }
-                        .accessibilityLabel("What is Kelvin?")
-                        .accessibilityHint(kelvinInfoText)
-                        .padding(.leading, 6)
+                ZStack(alignment: .topLeading) {
+                    kelvinReadout(kelvin)
+                        .opacity(neutralReadout == nil ? 1 : 0)
+                        .allowsHitTesting(neutralReadout == nil)
+                        .accessibilityHidden(neutralReadout != nil)
+                    if let neutralReadout {
+                        neutralReadoutView(neutralReadout)
+                            .transition(.opacity)
+                    }
                 }
-                .foregroundStyle(Theme.Color.accentText)
-                .shadow(color: Theme.Color.accent.opacity(0.35), radius: 12, y: 1)   // lit-sign glow
-                // Instant while dragging (rapid changes otherwise glitch the digit-roll); smooth roll otherwise.
-                .animation(isPressing ? nil : Theme.Motion.warm(reduceMotion: reduceMotion), value: displayKelvin.displayValue)
-                .accessibilityElement()
-                .accessibilityLabel("\(headerTitle) \(displayKelvin.displayValue) Kelvin")
-
-                // Accent metric: estimated blue-light reduction (instant during a live drag).
-                BlueLightReductionLabel(kelvin: displayKelvin, animated: !isPressing)
-                    .padding(.top, 3)
+                .animation(Theme.Motion.controlReveal(reduceMotion: reduceMotion), value: neutralReadout)
             }
+        }
+    }
+
+    /// Same shape as the Kelvin readout, unlit: no ember colour and no glow.
+    private func neutralReadoutView(_ readout: NeutralReadout) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(readout.headline)
+                .font(Theme.Typography.serif(42))
+                .foregroundStyle(Theme.Color.textMuted)
+            Text(readout.caption)
+                .font(Theme.Typography.ui(11))
+                .foregroundStyle(Theme.Color.textFaint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .truncationMode(.middle)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func kelvinReadout(_ kelvin: Kelvin) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            let displayKelvin = interactionStrength
+                .map { WarmthLevel(strength: $0).kelvin(warmestPoint: model.state.warmestPoint) }
+                ?? kelvin
+            // Big lit "price-board" numerals — tabular so the value ticks cleanly as you drag. The
+            // "what is Kelvin?" ⓘ sits to the RIGHT of the K, with the readout it explains.
+            HStack(alignment: .firstTextBaseline, spacing: 1) {
+                Text(displayKelvin.displayValue.formatted(.number))
+                    .font(Theme.Typography.serif(42))
+                    .monospacedDigit()
+                Text("K")
+                    .font(Theme.Typography.serif(23))
+                    .foregroundStyle(Theme.Color.accentText)
+                Image(systemName: "info.circle")
+                    .font(.system(size: 13))
+                    .foregroundStyle(showKelvinInfo ? Theme.Color.accentText : Theme.Color.textFaint)
+                    .onHover { showKelvinInfo = $0 }
+                    .accessibilityLabel("What is Kelvin?")
+                    .accessibilityHint(kelvinInfoText)
+                    .padding(.leading, 6)
+            }
+            .foregroundStyle(Theme.Color.accentText)
+            .shadow(color: Theme.Color.accent.opacity(0.35), radius: 12, y: 1)   // lit-sign glow
+            // Instant while dragging (rapid changes otherwise glitch the digit-roll); smooth roll otherwise.
+            .animation(isPressing ? nil : Theme.Motion.warm(reduceMotion: reduceMotion), value: displayKelvin.displayValue)
+            .accessibilityElement()
+            .accessibilityLabel("\(headerTitle) \(displayKelvin.displayValue) Kelvin")
+
+            // Accent metric: estimated blue-light reduction (instant during a live drag).
+            BlueLightReductionLabel(kelvin: displayKelvin, animated: !isPressing)
+                .padding(.top, 3)
         }
     }
 

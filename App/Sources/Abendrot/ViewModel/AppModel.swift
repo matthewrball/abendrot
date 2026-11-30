@@ -960,6 +960,8 @@ final class AppModel: ObservableObject {
     }
 
     func noteFrontmostApp(_ bundleID: String?) {
+        // The engine ignores the screenshot UI, so the popover keeps naming the app being captured.
+        guard bundleID != "com.apple.screencaptureui" else { return }
         if FrontAppPolicy.isSuitable(bundleID) {
             frontAppBundleID = bundleID
             frontAppIsLive = true
@@ -1658,6 +1660,19 @@ final class AppModel: ObservableObject {
     /// gate): enabled, the schedule says warm now, and not mid-reveal.
     var isWarmingActive: Bool {
         state.isEnabled && state.isScheduleActiveNow && !state.isRevealing && state.timedPause == nil
+    }
+
+    /// The standing pause holding every screen neutral, so the popover does not show a warmth it is
+    /// not applying (#40). Nil while any screen is warm.
+    var standingHold: PausePolicy.StandingHold? {
+        let displays = state.displays
+        let frontAppPaused = frontAppIsLive && frontAppBundleID.map { excludedApps.contains($0) } == true
+        return PausePolicy.standingHold(
+            warmingNow: isWarmingActive,
+            everyScreenNeutral: !displays.isEmpty && displays.allSatisfy { $0.appliedMethod == .off },
+            frontAppPaused: frontAppPaused,
+            frontAppHeldByFullScreen: state.pausesForFullScreen && state.isFrontAppFullScreenPaused
+        )
     }
 
     // MARK: ── Incompatibility ("can only be tinted") detection — ──────────

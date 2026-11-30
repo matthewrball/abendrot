@@ -2,6 +2,7 @@ import AppKit
 import ColorSync
 import QuartzCore
 import WarmthCore
+import WarmthKit
 import CInterop
 
 /// Experimental: warms a display around an excluded app's windows, so that app shows true
@@ -168,16 +169,27 @@ public final class WindowFilterBackend: WarmthBackend, ExcludedWindowFilter {
         if cornerRadius == nil { cornerRadius = WKStandardWindowCornerRadius() }
         let front = NSWorkspace.shared.frontmostApplication
         let capturing = front?.bundleIdentifier == Self.screenCaptureBundleID
+        let ownFront = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier
         let reportedExcluded = front?.bundleIdentifier.map { excludedBundleIDs.contains($0) } ?? false
+        let followsOther = ownFront && !OwnAppFocus.countsAsFront
         if reportedExcluded, let pid = front?.processIdentifier {
             lastExcludedFrontPID = pid
+        } else if followsOther {
+            // The engine follows the app the user was in (#40), also one just paused from the popover.
+            let other = OwnAppFocus.lastOtherPID
+            let otherExcluded = other.flatMap { bundleID(for: $0) }.map { excludedBundleIDs.contains($0) } ?? false
+            lastExcludedFrontPID = otherExcluded ? other : nil
+        } else if !capturing && !ownFront {
+            lastExcludedFrontPID = nil
         }
-        // The screenshot tool is not a real focus change. Keep punching the app the user
-        // was in, and hide this panel from the window picker.
-        let frontExcluded = reportedExcluded || (capturing && lastExcludedFrontPID != nil)
+        // The screenshot tool is not a real focus change, and neither is a click in Abendrot's own
+        // popover (`OwnAppFocus`, #40). Keep punching the app the user was in. Only the screenshot
+        // tool hides this panel from the window picker.
+        let keepsLastExcluded = capturing || followsOther
+        let frontExcluded = reportedExcluded || (keepsLastExcluded && lastExcludedFrontPID != nil)
         let owner: pid_t = reportedExcluded
             ? (front?.processIdentifier ?? -1)
-            : (capturing ? (lastExcludedFrontPID ?? -1) : -1)
+            : (keepsLastExcluded ? (lastExcludedFrontPID ?? -1) : -1)
         let windows = listedWindows()
         let floating = floatingOwners(in: windows, besides: owner)
         noteFloatingWindows(in: windows, frontExcluded: frontExcluded)

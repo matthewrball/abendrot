@@ -161,6 +161,63 @@ struct EnginePauseTests {
         #expect(await method(engine, for: displayA) == .hardware)
     }
 
+    @Test("The engine says whether the full-screen pause holds the app in front (#40)")
+    func fullScreenPauseHoldsFrontApp() async {
+        let store = InMemoryDDCSnapshotStore()
+        let displayA = DisplayIdentity.fixture(cgUUID: UUID(), displayID: 1)
+        let displayB = DisplayIdentity.fixture(cgUUID: UUID(), displayID: 2)
+        let engine = WarmthEngine.test(
+            backends: [FaultInjectingBackend(method: .hardware)], store: store, displays: [displayA, displayB])
+        await engine.start()
+        await engine.setEnabled(true)
+        await engine.setScheduleMode(.alwaysOn)
+
+        // The preference is off: a covered display holds nothing.
+        await engine.setFrontmostApp("com.apple.iCal", onDisplays: [1], fullScreenDisplays: [1])
+        #expect(await engine.state.isFrontAppFullScreenPaused == false)
+
+        await engine.setPausesForFullScreen(true)
+        #expect(await engine.state.isFrontAppFullScreenPaused)
+
+        // Another app fills display A while the app in front is on B.
+        await engine.setFrontmostApp("com.apple.TextEdit", onDisplays: [2], fullScreenDisplays: [1])
+        let other = await engine.state
+        #expect(other.isFullScreenPauseActive)
+        #expect(other.isFrontAppFullScreenPaused == false)
+
+        // The app's display is unknown: it counts as held, as an exclusion would.
+        await engine.setFrontmostApp("com.apple.iCal", onDisplays: nil, fullScreenDisplays: [1])
+        #expect(await engine.state.isFrontAppFullScreenPaused)
+
+        await engine.setFrontmostApp("com.apple.iCal", onDisplays: [1], fullScreenDisplays: [])
+        #expect(await engine.state.isFrontAppFullScreenPaused == false)
+
+        await engine.setFrontmostApp("com.apple.iCal", onDisplays: [1], fullScreenDisplays: [1])
+        #expect(await engine.state.isFrontAppFullScreenPaused)
+        await engine.setPausesForFullScreen(false)
+        #expect(await engine.state.isFrontAppFullScreenPaused == false)
+    }
+
+    @Test("Moving the app in front off a held display is published, not only stored (#40)")
+    func frontAppMovePublishes() async {
+        let store = InMemoryDDCSnapshotStore()
+        let displayA = DisplayIdentity.fixture(cgUUID: UUID(), displayID: 1)
+        let displayB = DisplayIdentity.fixture(cgUUID: UUID(), displayID: 2)
+        let engine = WarmthEngine.test(
+            backends: [FaultInjectingBackend(method: .hardware)], store: store, displays: [displayA, displayB])
+        await engine.start()
+        await engine.setEnabled(true)
+        await engine.setPausesForFullScreen(true)
+        await engine.setFrontmostApp("com.apple.iCal", onDisplays: [1], fullScreenDisplays: [1])
+        var updates = await engine.stateUpdates().makeAsyncIterator()
+        #expect(await updates.next()?.isFrontAppFullScreenPaused == true)
+        // Display A stays held and the pause stays active: only the app's own flag changes.
+        await engine.setFrontmostApp("com.apple.TextEdit", onDisplays: [2], fullScreenDisplays: [1])
+        await engine.setFrontmostApp("com.apple.iCal", onDisplays: [1], fullScreenDisplays: [1])
+        await engine.setEnabled(true)   // a later publish, so a missing one cannot hang the read
+        #expect(await updates.next()?.isFrontAppFullScreenPaused == false)
+    }
+
     @Test("A pause prepared before start is honored by the first apply")
     func preparedPauseSurvivesStart() async {
         let store = InMemoryDDCSnapshotStore()

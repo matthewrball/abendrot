@@ -130,6 +130,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popover.contentSize = NSSize(width: 330, height: 520)
         popover.contentViewController = NSHostingController(rootView: PopoverView(model: model))
         legacyPopover = popover
+        SettingsWindowController.closeMenuBarPopover = { [weak popover] in
+            guard let popover, popover.isShown else { return false }
+            popover.close()
+            return true
+        }
         syncLegacyMenuBar()
     }
 
@@ -222,6 +227,80 @@ enum ScreenshotHarness {
         appPauseModel.excludedApps = ["com.apple.Preview"]
         shot("popover-app-paused", width: 330, colorScheme: colorScheme, into: out) {
             PopoverView(model: appPauseModel)
+        }
+        // The full-screen pause holds the display the app in front is on (#40).
+        var fullScreen = MockWarmthState.warming
+        fullScreen.pausesForFullScreen = true
+        fullScreen.isFullScreenPauseActive = true
+        fullScreen.isFrontAppFullScreenPaused = true
+        for index in fullScreen.displays.indices { fullScreen.displays[index].appliedMethod = .off }
+        let fullScreenModel = AppModel(previewState: fullScreen)
+        fullScreenModel.frontAppBundleID = "com.apple.iCal"
+        fullScreenModel.frontAppIsLive = true
+        shot("popover-app-full-screen", width: 330, colorScheme: colorScheme, into: out) {
+            PopoverView(model: fullScreenModel)
+        }
+        // Another app fills a different display: the app in front stays "Warm here" (#40).
+        var otherFullScreen = MockWarmthState.warming
+        otherFullScreen.pausesForFullScreen = true
+        otherFullScreen.isFullScreenPauseActive = true
+        otherFullScreen.isFrontAppFullScreenPaused = false
+        let otherFullScreenModel = AppModel(previewState: otherFullScreen)
+        otherFullScreenModel.frontAppBundleID = "com.apple.iCal"
+        otherFullScreenModel.frontAppIsLive = true
+        shot("popover-app-other-full-screen", width: 330, colorScheme: colorScheme, into: out) {
+            PopoverView(model: otherFullScreenModel)
+        }
+        // A paused app in front with every screen neutral: the header says so too (#40).
+        var allNeutral = MockWarmthState.warming
+        for index in allNeutral.displays.indices { allNeutral.displays[index].appliedMethod = .off }
+        let appNeutralModel = AppModel(previewState: allNeutral)
+        appNeutralModel.frontAppBundleID = "com.apple.Preview"
+        appNeutralModel.frontAppIsLive = true
+        appNeutralModel.excludedApps = ["com.apple.Preview"]
+        shot("popover-app-paused-neutral", width: 330, colorScheme: colorScheme, into: out) {
+            PopoverView(model: appNeutralModel)
+        }
+        // Manual: warm, a paused app holding every screen neutral, and a timed pause. All three keep
+        // the same height, so a Pause or Resume click moves nothing below the readout (#40).
+        for variant in ["warm", "app-paused-neutral", "paused"] {
+            var manual = MockWarmthState.warming
+            manual.scheduleMode = .alwaysOn
+            manual.globalWarmth = WarmthLevel(strength: 0.6)
+            if variant == "app-paused-neutral" {
+                for index in manual.displays.indices { manual.displays[index].appliedMethod = .off }
+            }
+            if variant == "paused" {
+                manual.timedPause = TimedPause(until: Date(timeIntervalSinceNow: 3600), kind: .oneHour)
+            }
+            let manualModel = AppModel(previewState: manual)
+            manualModel.frontAppBundleID = "com.apple.Preview"
+            manualModel.frontAppIsLive = true
+            if variant == "app-paused-neutral" { manualModel.excludedApps = ["com.apple.Preview"] }
+            shot("popover-manual-\(variant)", width: 330, colorScheme: colorScheme, into: out) {
+                PopoverView(model: manualModel)
+            }
+        }
+        // A long reason shrinks, then truncates, so the readout keeps its height (#40). An app with no
+        // resolvable name shows its bundle ID.
+        let longName = "org.mozilla.firefoxdeveloperedition"
+        let longModel = AppModel(previewState: allNeutral)
+        longModel.frontAppBundleID = longName
+        longModel.frontAppIsLive = true
+        longModel.excludedApps = [longName]
+        shot("popover-app-paused-neutral-long", width: 330, colorScheme: colorScheme, into: out) {
+            PopoverView(model: longModel)
+        }
+        // Sunset by day with a timed pause: the line under the readout describes the mode only,
+        // since the pause can run past tonight's sunset.
+        var dayPause = MockWarmthState.warming
+        dayPause.isScheduleActiveNow = false
+        dayPause.timedPause = TimedPause(until: Date(timeIntervalSinceNow: 16 * 3600), kind: .untilSunrise)
+        let dayPauseModel = AppModel(previewState: dayPause)
+        dayPauseModel.frontAppBundleID = "com.apple.Preview"
+        dayPauseModel.frontAppIsLive = true
+        shot("popover-paused-day", width: 330, colorScheme: colorScheme, into: out) {
+            PopoverView(model: dayPauseModel)
         }
         let advancedModel = AppModel(previewState: MockWarmthState.warming)
         advancedModel.settingsTab = .advanced

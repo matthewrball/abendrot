@@ -16,14 +16,20 @@ import SwiftUI
 final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     private static var shared: SettingsWindowController?
+    /// Closes the menu-bar popover through `NSPopover`, so it posts didClose and `isShown` turns
+    /// false. Set by the app delegate. Returns false when no popover was shown.
+    static var closeMenuBarPopover: (() -> Bool)?
     /// First content-fit (on open) is instant; later fits (mode/tab changes) animate.
     private var hasFitContent = false
 
     /// Open (or re-focus) the Settings window for the given model, optionally deep-linking a tab.
     ///
     /// Two things have to happen, in order:
-    /// 1. Dismiss the `MenuBarExtra(.window)` dropdown. SwiftUI only auto-dismisses it on
-    /// app-deactivate / outside-click — NOT when another same-app window (Settings) becomes key.
+    /// 1. Dismiss the menu-bar popover (once a `MenuBarExtra(.window)` dropdown). Close it through
+    /// `NSPopover` when there is one: closing its window directly posts no didClose and leaves it
+    /// marked shown, so the next status-item click only closes it again (#40). SwiftUI only
+    /// auto-dismissed the dropdown on app-deactivate / outside-click — NOT when another same-app
+    /// window (Settings) becomes key.
     /// Left open it lingers behind Settings, resigns key, and its `.switch` master toggle
     /// desaturates to grey (warming is still on). We close it here, while it's still the key
     /// window at click time. (Also the desired UX: clicking the gear closes the dropdown.)
@@ -31,9 +37,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     /// we front the window; `orderFrontRegardless` in `focus()` forces it up for this `.accessory`
     /// agent app.
     static func show(model: AppModel, tab: SettingsTab? = nil, focusExcludedApps: Bool = false) {
-        // Close the dropdown now, while it's still key. Guard against closing the Settings window
-        // itself (the re-focus path, where Settings may already be the key/last-key window).
-        if let dropdown = NSApp.keyWindow, dropdown !== shared?.window {
+        // Close the menu-bar popover through NSPopover. Otherwise close the key window now, while it
+        // is still the dropdown, but never the Settings window itself (the re-focus path, where
+        // Settings may already be the key/last-key window).
+        if closeMenuBarPopover?() != true, let dropdown = NSApp.keyWindow, dropdown !== shared?.window {
             dropdown.close()
         }
         Task { @MainActor in

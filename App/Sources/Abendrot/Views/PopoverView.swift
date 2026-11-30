@@ -41,28 +41,27 @@ struct PopoverView: View {
             if model.state.isEnabled {
                 let locked = model.isWarmthLockedInSunset
                 let paused = model.state.timedPause != nil
+                let hold = paused ? nil : model.standingHold
+                let neutral = paused || hold != nil
                 let readoutKelvin = locked ? model.liveKelvin : model.globalKelvin
                 VStack(alignment: .leading, spacing: 0) {
-                    // While paused the screen is neutral. Do not present the schedule's Kelvin or
-                    // blue-light figure as if they were applied.
+                    // While paused, or while the app in front holds every screen neutral (#40), the
+                    // screen is neutral. Do not present the schedule's Kelvin or blue-light figure
+                    // as if they were applied: the readout says why instead, in the same space, so
+                    // a Pause or Resume click never moves the controls below it.
                     WarmSlider(
                         strength: locked ? sunsetLiveBinding : globalWarmthBinding,
                         model: model,
-                        headerTitle: paused ? "Neutral now" : (locked ? "Current warmth" : "Warmth"),
-                        kelvin: paused ? nil : readoutKelvin,
+                        headerTitle: neutral ? "Neutral now" : (locked ? "Current warmth" : "Warmth"),
+                        kelvin: readoutKelvin,
+                        neutralReadout: neutralReadout(paused: paused, hold: hold, kelvin: readoutKelvin),
                         showsTrack: !locked,
                         cozy: isCozy
                     )
                     .zIndex(1)
-                    .padding(.bottom, locked && !paused ? 0 : 7)
-                    if paused {
-                        Text(pausedReturnCaption(kelvin: readoutKelvin))
-                            .font(Theme.Typography.ui(11))
-                            .foregroundStyle(Theme.Color.textFaint)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.top, 2)
-                    } else if locked {
-                        sunsetLockCaption
+                    .padding(.bottom, locked ? 0 : 7)
+                    if locked {
+                        sunsetLockCaption(neutral: neutral)
                             .padding(.top, 10)
                             .transition(.opacity)
                     }
@@ -187,6 +186,27 @@ struct PopoverView: View {
         return "Warmth stays off when the pause ends."
     }
 
+    private func neutralReadout(
+        paused: Bool, hold: PausePolicy.StandingHold?, kelvin: Kelvin
+    ) -> WarmSlider.NeutralReadout? {
+        if paused { return .init(headline: "True color", caption: pausedReturnCaption(kelvin: kelvin)) }
+        if let hold { return .init(headline: "True color", caption: standingHoldCaption(hold)) }
+        // Warm: the Kelvin readout itself.
+        return nil
+    }
+
+    /// Says why every screen is neutral. It names the cause, not when warmth returns: leaving the
+    /// app may not end a full-screen pause that another window holds.
+    private func standingHoldCaption(_ hold: PausePolicy.StandingHold) -> String {
+        switch hold {
+        case .appInFront:
+            guard let id = model.frontAppBundleID else { return "Paused while this app is in front." }
+            return "Paused while \(AppIdentity.name(for: id)) is in front."
+        case .fullScreen:
+            return "Paused in full screen."
+        }
+    }
+
     private var modeSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionLabel("Mode")
@@ -281,10 +301,12 @@ struct PopoverView: View {
             : "Neutral now. Warmth eases in around sunset."
     }
 
-    /// Explains the locked slider and links to the editable maximum (Settings → General).
-    private var sunsetLockCaption: some View {
+    /// Explains the locked slider and links to the editable maximum (Settings → General). While the
+    /// screen is neutral the readout says when warmth returns, so this line only describes the mode:
+    /// a pause can span tonight's sunset.
+    private func sunsetLockCaption(neutral: Bool) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(model.state.isScheduleActiveNow
+            Text(model.state.isScheduleActiveNow || neutral
                  ? ScheduleModeOption.followSunset.subtitle
                  : sunsetNeutralCaption)
                 .font(Theme.Typography.ui(11))

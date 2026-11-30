@@ -5,6 +5,22 @@ import Logging
 import AppKit
 #endif
 
+// MARK: - OwnAppFocus
+
+/// Whether Abendrot itself counts as the app in front (#40). A click in its popover activates it,
+/// but that is not a real focus change: warmth, pauses and the popover keep following the app the
+/// user was in. Abendrot counts once one of its titled windows (Settings, About, onboarding) is
+/// key, and stops when it has no key window or another app comes forward. While a popover is
+/// shown nothing changes, because activation can hand the key back to a Settings window that
+/// sits behind the app in front. Set by `FrontmostAppMonitor`; read by the window filter, which
+/// samples the front app on its own.
+@MainActor
+package enum OwnAppFocus {
+    package internal(set) static var countsAsFront = false
+    /// The app warmth follows while Abendrot is in front without counting.
+    package internal(set) static var lastOtherPID: pid_t?
+}
+
 // MARK: - FrontmostAppMonitor
 
 /// Observes **frontmost-app changes** (`NSWorkspace.didActivateApplicationNotification`) and forwards
@@ -37,6 +53,30 @@ public final class FrontmostAppMonitor {
     private var token: NSObjectProtocol?
     private var spaceToken: NSObjectProtocol?
     private var spaceFollowUp: Task<Void, Never>?
+    private var keyWindowTokens: [NSObjectProtocol] = []
+    /// Abendrot's popovers that posted willShow, held weakly. One counts only while its window is
+    /// on screen: closing a popover's window directly posts no didClose and leaves `isShown` true.
+    private let shownPopovers = NSHashTable<NSPopover>.weakObjects()
+    private var popoverOnScreen: Bool {
+        shownPopovers.allObjects.contains { $0.isShown && $0.contentViewController?.view.window?.isVisible == true }
+    }
+    private var ownFocusCheckPending = false
+    /// The last app in front other than Abendrot itself and the screenshot UI. While Abendrot is in
+    /// front without counting (`OwnAppFocus`), warmth and the popover follow this app.
+    private var lastOtherApp: NSRunningApplication? {
+        didSet { OwnAppFocus.lastOtherPID = lastOtherApp?.processIdentifier }
+    }
+    private var terminateToken: NSObjectProtocol?
+    /// The bundle ID last sent to `onFrontmostBundleID`, so a delivery that changes the app without
+    /// notifying the UI (the 2 s follow-up) still tells it.
+    private var notifiedBundleID: String??
+    private var lastOtherPID: pid_t? {
+        guard let lastOtherApp, !lastOtherApp.isTerminated else { return nil }
+        return lastOtherApp.processIdentifier
+    }
+    private var ownAppCounts = false {
+        didSet { OwnAppFocus.countsAsFront = ownAppCounts }
+    }
     /// While the full-screen preference is on, sample every 2s. A zoomed or borderless cover can
     /// start or end without an app activation or a Space change.
     private var coverFollowUp: Task<Void, Never>?
@@ -69,8 +109,52 @@ public final class FrontmostAppMonitor {
         ) { [weak self] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             MainActor.assumeIsolated {
+                if let app, app.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+                    self?.ownAppCounts = false
+                }
                 self?.deliver(app)
             }
+        }
+        // The app warmth follows can quit while Abendrot is in front: follow Abendrot then.
+        terminateToken = center.addObserver(
+            forName: NSWorkspace.didTerminateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            MainActor.assumeIsolated {
+                guard let self, let app, app.processIdentifier == self.lastOtherApp?.processIdentifier,
+                      NSWorkspace.shared.frontmostApplication?.processIdentifier
+                        == ProcessInfo.processInfo.processIdentifier
+                else { return }
+                self.lastOtherApp = nil
+                self.deliver(NSWorkspace.shared.frontmostApplication)
+            }
+        }
+        // Opening or closing Settings changes whether Abendrot counts without a new activation.
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            keyWindowTokens.append(NotificationCenter.default.addObserver(
+                forName: name, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.scheduleOwnFocusCheck() }
+            })
+        }
+        // While a popover is shown its clicks change nothing; once it closes, read the key window.
+        for (name, shown) in [(NSPopover.willShowNotification, true), (NSPopover.didCloseNotification, false)] {
+            keyWindowTokens.append(NotificationCenter.default.addObserver(
+                forName: name, object: nil, queue: .main
+            ) { [weak self] note in
+                guard let popover = note.object as? NSPopover else { return }
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    if shown {
+                        self.shownPopovers.add(popover)
+                    } else {
+                        self.shownPopovers.remove(popover)
+                        self.scheduleOwnFocusCheck()
+                    }
+                }
+            })
         }
         // Entering or leaving native full screen switches Spaces without activating a new app.
         spaceToken = center.addObserver(
@@ -99,14 +183,30 @@ public final class FrontmostAppMonitor {
     }
 
     private func deliver(_ app: NSRunningApplication?, notifyUI: Bool = true) {
-        if notifyUI {
-            onFrontmostBundleID?(app?.bundleIdentifier)
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        let frontPID = app?.processIdentifier
+        if frontPID == ownPID {
+            ownAppCounts = Self.ownAppCounts(
+                key: Self.ownKeyWindow(), previously: ownAppCounts, popoverShown: popoverOnScreen)
         }
-        let report = app.map { Self.windowReport(forPID: $0.processIdentifier) }
+        let reportPID = Self.windowReportPID(frontmost: frontPID, ownPID: ownPID, lastOther: lastOtherPID)
+        let effectivePID = Self.effectiveFrontPID(
+            frontmost: frontPID, ownPID: ownPID, ownCounts: ownAppCounts, lastOther: lastOtherPID)
+        let effectiveApp = effectivePID == frontPID ? app : lastOtherApp
+        // The engine ignores the screenshot UI, so the report does not follow it either.
+        if let app, app.processIdentifier != ownPID, app.bundleIdentifier != "com.apple.screencaptureui" {
+            lastOtherApp = app
+        }
+        let effectiveID = effectiveApp?.bundleIdentifier
+        if notifyUI || notifiedBundleID != .some(effectiveID) {
+            notifiedBundleID = .some(effectiveID)
+            onFrontmostBundleID?(effectiveID)
+        }
+        let report = reportPID.map { Self.windowReport(forPID: $0) }
             ?? FrontmostWindowReport(displayIDs: nil, fullScreenDisplayIDs: [])
         scheduleCoverFollowUp()
         let engine = self.engine
-        let bundleID = app?.bundleIdentifier
+        let bundleID = effectiveID
         Task {
             await engine.setFrontmostApp(
                 bundleID,
@@ -129,6 +229,33 @@ public final class FrontmostAppMonitor {
             self?.deliver(NSWorkspace.shared.frontmostApplication, notifyUI: false)
         }
     }
+
+    /// Key-window changes come in pairs (one resigns, one becomes key): read the result once both
+    /// are done.
+    private func scheduleOwnFocusCheck() {
+        guard !ownFocusCheckPending else { return }
+        ownFocusCheckPending = true
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.ownFocusCheckPending = false
+                let counts = Self.ownAppCounts(
+                    key: Self.ownKeyWindow(), previously: self.ownAppCounts,
+                    popoverShown: self.popoverOnScreen)
+                guard counts != self.ownAppCounts else { return }
+                self.ownAppCounts = counts
+                // Before Abendrot is reported in front, its activation delivers instead.
+                let front = NSWorkspace.shared.frontmostApplication
+                guard front?.processIdentifier == ProcessInfo.processInfo.processIdentifier else { return }
+                self.deliver(front)
+            }
+        }
+    }
+
+    private static func ownKeyWindow() -> OwnKeyWindow {
+        guard let key = NSApp?.keyWindow else { return .none }
+        return key.styleMask.contains(.titled) ? .titled : .other
+    }
     #endif
 
     /// Stop observing. Safe to call repeatedly.
@@ -147,10 +274,62 @@ public final class FrontmostAppMonitor {
             center.removeObserver(spaceToken)
             self.spaceToken = nil
         }
+        if let terminateToken {
+            center.removeObserver(terminateToken)
+            self.terminateToken = nil
+        }
+        keyWindowTokens.forEach { NotificationCenter.default.removeObserver($0) }
+        keyWindowTokens = []
+        shownPopovers.removeAllObjects()
+        ownAppCounts = false
         #endif
     }
 
     // MARK: - Permission-free display resolution
+
+    /// The process whose windows the report describes. While Abendrot itself is in front (a click in
+    /// its popover, or Settings), it follows the last other app in front, so the published
+    /// `isFrontAppFullScreenPaused` is about that app on every display (#40). The engine still gets
+    /// Abendrot's bundle ID, so these displays reach an exclusion only if Abendrot itself was added
+    /// to Excluded apps by hand.
+    nonisolated static func windowReportPID(frontmost: pid_t?, ownPID: pid_t, lastOther: pid_t?) -> pid_t? {
+        guard let frontmost else { return nil }
+        guard frontmost == ownPID, let lastOther else { return frontmost }
+        return lastOther
+    }
+
+    /// Abendrot's key window, as far as `OwnAppFocus` is concerned.
+    enum OwnKeyWindow: Equatable {
+        /// Settings, About or onboarding.
+        case titled
+        /// The popover (not titled).
+        case other
+        case none
+    }
+
+    /// Whether Abendrot counts as the app in front (`OwnAppFocus`). A titled window makes it count
+    /// and no key window ends it. The popover changes nothing: it keeps the app in front as it was,
+    /// so a click in it never lifts a pause, and opening it over Settings never brings one back.
+    /// Nor does any key window while a popover is shown: a click in the popover can make a Settings
+    /// window behind the app in front key again.
+    nonisolated static func ownAppCounts(key: OwnKeyWindow, previously: Bool, popoverShown: Bool) -> Bool {
+        guard !popoverShown else { return previously }
+        switch key {
+        case .titled: return true
+        case .none: return false
+        case .other: return previously
+        }
+    }
+
+    /// The app warmth and the popover follow. While Abendrot is in front without counting, that is
+    /// the last other app, if it is still running.
+    nonisolated static func effectiveFrontPID(
+        frontmost: pid_t?, ownPID: pid_t, ownCounts: Bool, lastOther: pid_t?
+    ) -> pid_t? {
+        guard let frontmost else { return nil }
+        guard frontmost == ownPID, !ownCounts, let lastOther else { return frontmost }
+        return lastOther
+    }
 
     /// The set of `CGDirectDisplayID`s the excluded app's **focused** window occupies — i.e. the
     /// display(s) of its FRONTMOST on-screen window, not every window it has open.

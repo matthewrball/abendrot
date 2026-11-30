@@ -266,6 +266,51 @@ struct PausePolicyTests {
         #expect(PausePolicy.fullScreenDisplayIDs(
             ownedWindows: [small, cover], displays: [external]).isEmpty)
     }
+
+    @Test("The full-screen pause holds the app in front only when its window is on a held display (#40)")
+    func fullScreenPauseHoldsFrontApp() {
+        // Calendar full screen on the only display: the display it is on is held.
+        #expect(PausePolicy.fullScreenPauseHoldsFrontApp(frontAppDisplayIDs: [1], heldDisplayIDs: [1]))
+        // A window spanning two displays is held when either one is.
+        #expect(PausePolicy.fullScreenPauseHoldsFrontApp(frontAppDisplayIDs: [1, 2], heldDisplayIDs: [2]))
+        // Another app fills the other display: this app's display stays warm.
+        #expect(!PausePolicy.fullScreenPauseHoldsFrontApp(frontAppDisplayIDs: [2], heldDisplayIDs: [1]))
+        // Nothing held (the preference is off, or no window covers a display).
+        #expect(!PausePolicy.fullScreenPauseHoldsFrontApp(frontAppDisplayIDs: [1], heldDisplayIDs: []))
+        #expect(!PausePolicy.fullScreenPauseHoldsFrontApp(frontAppDisplayIDs: nil, heldDisplayIDs: []))
+        // Unknown displays count as every display, as an exclusion does.
+        #expect(PausePolicy.fullScreenPauseHoldsFrontApp(frontAppDisplayIDs: nil, heldDisplayIDs: [1]))
+        // An empty set is on no display, so nothing holds it.
+        #expect(!PausePolicy.fullScreenPauseHoldsFrontApp(frontAppDisplayIDs: [], heldDisplayIDs: [1]))
+    }
+
+    @Test("The popover names a standing pause only when it holds every screen neutral (#40)")
+    func standingHold() {
+        // Calendar paused, or in full screen, on the only display: every screen is neutral.
+        #expect(PausePolicy.standingHold(
+            warmingNow: true, everyScreenNeutral: true,
+            frontAppPaused: true, frontAppHeldByFullScreen: false) == .appInFront)
+        #expect(PausePolicy.standingHold(
+            warmingNow: true, everyScreenNeutral: true,
+            frontAppPaused: false, frontAppHeldByFullScreen: true) == .fullScreen)
+        // A paused app that is also in full screen is named by its own pause.
+        #expect(PausePolicy.standingHold(
+            warmingNow: true, everyScreenNeutral: true,
+            frontAppPaused: true, frontAppHeldByFullScreen: true) == .appInFront)
+        // Another screen is still warm (two displays, or only the app's windows kept neutral).
+        #expect(PausePolicy.standingHold(
+            warmingNow: true, everyScreenNeutral: false,
+            frontAppPaused: true, frontAppHeldByFullScreen: true) == nil)
+        // Not warming now (warmth off, Sunset by day, a timed pause or a reveal says so itself).
+        #expect(PausePolicy.standingHold(
+            warmingNow: false, everyScreenNeutral: true,
+            frontAppPaused: true, frontAppHeldByFullScreen: true) == nil)
+        // Every screen neutral for a reason the popover cannot name.
+        #expect(PausePolicy.standingHold(
+            warmingNow: true, everyScreenNeutral: true,
+            frontAppPaused: false, frontAppHeldByFullScreen: false) == nil)
+    }
+
     @Test("Next sunrise ends when Sunset goes neutral, not at astronomical dawn")
     func sunrise() throws {
         var losAngeles = Calendar(identifier: .gregorian)

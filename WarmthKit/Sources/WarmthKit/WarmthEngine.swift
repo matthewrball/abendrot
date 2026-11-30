@@ -588,12 +588,16 @@ public actor WarmthEngine {
     @discardableResult
     private func refreshPublishedPauseFlags() -> Bool {
         let active = box.pausesForFullScreen && !box.fullScreenDisplayIDs.isEmpty
+        let holdsFrontApp = PausePolicy.fullScreenPauseHoldsFrontApp(
+            frontAppDisplayIDs: box.frontmostDisplayIDs, heldDisplayIDs: effectiveFullScreenIDs())
         let changed = box.value.timedPause != box.timedPause
             || box.value.pausesForFullScreen != box.pausesForFullScreen
             || box.value.isFullScreenPauseActive != active
+            || box.value.isFrontAppFullScreenPaused != holdsFrontApp
         box.value.timedPause = box.timedPause
         box.value.pausesForFullScreen = box.pausesForFullScreen
         box.value.isFullScreenPauseActive = active
+        box.value.isFrontAppFullScreenPaused = holdsFrontApp
         return changed
     }
 
@@ -1329,8 +1333,9 @@ private struct WarmthStateBox {
     /// unresolvable). Engine-private — not part of the published surface.
     var frontmostBundleID: String? = nil
     /// The `CGDirectDisplayID`s the frontmost app's on-screen windows occupy, computed permission-free
-    /// by the app-side bridge. `nil` = "all displays" (single-display / unresolved fallback). Only
-    /// consulted when `frontmostBundleID` is excluded. Engine-private.
+    /// by the app-side bridge. `nil` = "all displays" (single-display / unresolved fallback).
+    /// Consulted for an excluded app's suspend and for the published `isFrontAppFullScreenPaused`.
+    /// Engine-private.
     var frontmostDisplayIDs: Set<CGDirectDisplayID>? = nil
     /// Derived: whether `frontmostBundleID` is in `excludedApps`. When true the engine suspends warmth
     /// on the excluded app's display(s) (`suspendedDisplayIDs`), independent of (and composing with)

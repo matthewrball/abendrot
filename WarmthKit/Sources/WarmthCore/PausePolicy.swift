@@ -267,6 +267,44 @@ public enum PausePolicy {
         return covered
     }
 
+    /// Whether the full-screen pause holds the display of the app in front, so the popover does not
+    /// call that app warm (#40). `heldDisplayIDs` are the displays the pause holds now (empty while
+    /// the preference is off). `frontAppDisplayIDs` are the displays the app's focused window is on;
+    /// nil (unknown) counts as every display, as it does for an exclusion.
+    public static func fullScreenPauseHoldsFrontApp(
+        frontAppDisplayIDs: Set<CGDirectDisplayID>?,
+        heldDisplayIDs: Set<CGDirectDisplayID>
+    ) -> Bool {
+        guard !heldDisplayIDs.isEmpty else { return false }
+        guard let frontAppDisplayIDs else { return true }
+        return !frontAppDisplayIDs.isDisjoint(with: heldDisplayIDs)
+    }
+
+    /// A standing pause that holds every screen neutral right now, which the popover names instead
+    /// of showing a warmth it is not applying (#40).
+    public enum StandingHold: Sendable, Equatable {
+        /// The app in front is paused (it is in the Excluded apps list).
+        case appInFront
+        /// The full-screen pause holds the screen the app in front is on.
+        case fullScreen
+    }
+
+    /// Which standing pause, if any, the popover should name. `warmingNow`: warmth is on, the
+    /// schedule is warming now, and no timed pause or reveal is running (the popover says those
+    /// itself). Nil while any screen is still warm, or when every screen is neutral for a reason
+    /// the popover cannot name. The app's own pause wins over full screen.
+    public static func standingHold(
+        warmingNow: Bool,
+        everyScreenNeutral: Bool,
+        frontAppPaused: Bool,
+        frontAppHeldByFullScreen: Bool
+    ) -> StandingHold? {
+        guard warmingNow, everyScreenNeutral else { return nil }
+        if frontAppPaused { return .appInFront }
+        if frontAppHeldByFullScreen { return .fullScreen }
+        return nil
+    }
+
     /// The display that owns most of `window`. A window drawn on one display can still report a
     /// few points past the shared edge; that clip must not make it the top window on the next display.
     private static func primaryDisplay(

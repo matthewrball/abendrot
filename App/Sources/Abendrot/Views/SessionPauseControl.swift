@@ -154,21 +154,31 @@ struct SessionPauseControl: View {
                 .accessibilityLabel("Resume warmth")
             }
         } else {
-            HStack(spacing: 8) {
-                Text("Pause")
-                    .font(Theme.Typography.ui(13, weight: .semibold))
-                    .foregroundStyle(Theme.Color.textPrimary)
-                Spacer(minLength: 8)
-                HStack(spacing: 6) {
-                    pill(.hour, title: "for one hour", symbol: "clock", enabled: true) {
-                        model.pauseForOneHour()
-                    }
-                    pill(.sunrise, title: "until Sunrise", symbol: "sunrise", enabled: sunriseDate != nil) {
-                        model.pauseUntilSunrise()
+            ZStack(alignment: .leading) {
+                // As tall as the paused row above, so starting or ending a pause moves nothing
+                // below it (#40).
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Paused until").font(Theme.Typography.ui(11))
+                    Text("12:00 AM").font(Theme.Typography.serif(18, weight: .semibold))
+                }
+                .hidden()
+                .accessibilityHidden(true)
+                HStack(spacing: 8) {
+                    Text("Pause")
+                        .font(Theme.Typography.ui(13, weight: .semibold))
+                        .foregroundStyle(Theme.Color.textPrimary)
+                    Spacer(minLength: 8)
+                    HStack(spacing: 6) {
+                        pill(.hour, title: "for one hour", symbol: "clock", enabled: true) {
+                            model.pauseForOneHour()
+                        }
+                        pill(.sunrise, title: "until Sunrise", symbol: "sunrise", enabled: sunriseDate != nil) {
+                            model.pauseUntilSunrise()
+                        }
                     }
                 }
+                .accessibilityElement(children: .contain)
             }
-            .accessibilityElement(children: .contain)
         }
     }
 
@@ -274,7 +284,7 @@ struct SessionPauseControl: View {
         .animation(Theme.Motion.warm(reduceMotion: reduceMotion), value: paused)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(appAccessibility)
-        .accessibilityValue(enabled ? (paused ? "Paused while in front" : "Warm") : "")
+        .accessibilityValue(enabled ? appSubtitle(paused: paused) : "")
         .accessibilityAddTraits(.isButton)
         .help(appHelp)
     }
@@ -390,7 +400,14 @@ struct SessionPauseControl: View {
             return keepsOthersWarm ? "Its windows stay neutral" : "Paused while in front"
         }
         let warmingNow = model.state.isEnabled && model.state.timedPause == nil
-        return warmingNow ? "Warm here" : "Warms here when warmth is on"
+        guard warmingNow else { return "Warms here when warmth is on" }
+        return heldByFullScreen ? "Paused in full screen" : "Warm here"
+    }
+
+    /// The full-screen pause holds the display this app is on, so it is not warm there (#40).
+    /// Reading the preference too drops the line at once when the user turns it off.
+    private var heldByFullScreen: Bool {
+        model.state.pausesForFullScreen && model.state.isFrontAppFullScreenPaused
     }
 
     private var appHelp: String {
