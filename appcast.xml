@@ -9,6 +9,17 @@
     <language>en</language>
     <!-- release.sh inserts new <item> elements directly below this line. -->
     <item>
+      <title>Abendrot 1.2.1</title>
+      <pubDate>Tue, 01 Dec 2026 05:07:58 +0000</pubDate>
+      <sparkle:version>35</sparkle:version>
+      <sparkle:shortVersionString>1.2.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>12.0.0</sparkle:minimumSystemVersion>
+      <enclosure url="https://github.com/matthewrball/abendrot/releases/download/v1.2.1/Abendrot-1.2.1.dmg"
+                 length="10405077"
+                 type="application/octet-stream"
+                 sparkle:edSignature="c/9UGapN4oTvesu1nLKQyOXp14rE/UNjYwsD9OxknfKTBeRrjcfXyoX0Ph6rWcIXpbqy9yRU7ZYWfnnCqfA1Bg==" />
+    </item>
+    <item>
       <title>Abendrot 1.2.0</title>
       <pubDate>Mon, 30 Nov 2026 20:15:53 +0000</pubDate>
       <sparkle:version>34</sparkle:version>
