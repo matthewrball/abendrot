@@ -6,6 +6,21 @@ import CoreGraphics
 
 extension InMemoryDDCSnapshotStore: WarmthSnapshotStore {}
 
+// MARK: - Polling
+
+/// Polls `predicate` until it holds or `timeout` passes, and returns whether it held. A passing
+/// run returns as soon as it holds; the limit only bounds a hang. A 3 s limit failed once in a
+/// full parallel run on GitHub's macos-15-intel runner.
+func waitUntil(timeout: Duration = .seconds(30), _ predicate: () async -> Bool) async -> Bool {
+    let clock = ContinuousClock()
+    let deadline = clock.now.advanced(by: timeout)
+    while clock.now < deadline, !Task.isCancelled {
+        if await predicate() { return true }
+        try? await Task.sleep(for: .milliseconds(5))
+    }
+    return await predicate()
+}
+
 // MARK: - DisplayIdentity fixture
 
 extension DisplayIdentity {

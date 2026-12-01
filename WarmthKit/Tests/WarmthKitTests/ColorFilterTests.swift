@@ -55,12 +55,8 @@ struct ColorFilterTests {
 
         await filter.suspendNextApply()
         let applying = Task { await engine.simulateCatchUpReassert() }
-        let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: .seconds(5))
-        while !(await filter.isSuspended), clock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(1))
-        }
-        #expect(await filter.isSuspended, "The older apply must be in flight before helper failure")
+        let suspended = await waitUntil { await filter.isSuspended }
+        #expect(suspended, "The older apply must be in flight before helper failure")
 
         await engine.colorFilterFailed()
         #expect(await engine.state.displays.first?.appliedMethod == .off)

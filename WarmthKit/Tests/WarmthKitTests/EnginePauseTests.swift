@@ -98,10 +98,29 @@ struct EnginePauseTests {
         let engine = await warmedEngine(
             ddc: FaultInjectingBackend(method: .hardware), store: store, display: display)
 
-        await engine.setTimedPause(TimedPause(until: Date().addingTimeInterval(0.05), kind: .oneHour))
+        // An hour-long pause first, so no expiry can race this check on a loaded runner.
+        await engine.setTimedPause(PausePolicy.oneHour(from: Date()))
         #expect(await method(engine) == .off)
 
-        try await Task.sleep(nanoseconds: 800_000_000)
+        // Then a pause that ends shortly. `setTimedPause` drops a pause that has already ended,
+        // which would skip the expiry path, so a run that gets there late retries with a longer
+        // lead (0.5, 2, then 8 s). A stall past 8 s still passes through the drop path; failing
+        // there instead would bring the flake back.
+        var lead = 0.5
+        while true {
+            let short = TimedPause(until: Date().addingTimeInterval(lead), kind: .oneHour)
+            await engine.setTimedPause(short)
+            if await engine.state.timedPause == short || lead >= 8 { break }
+            await engine.setTimedPause(PausePolicy.oneHour(from: Date()))
+            lead *= 4
+        }
+        // Wait for the end state itself: expiry clears the pause before it reapplies, so waiting
+        // on the pause alone races the reapply.
+        let restored = await waitUntil {
+            guard await engine.state.timedPause == nil else { return false }
+            return await method(engine) == .hardware
+        }
+        #expect(restored, "Expiry must clear the pause and reapply the schedule")
         #expect(await engine.state.timedPause == nil)
         #expect(await method(engine) == .hardware)
     }

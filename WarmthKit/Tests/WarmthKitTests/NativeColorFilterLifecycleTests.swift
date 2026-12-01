@@ -272,11 +272,7 @@ struct NativeMatrixControllerTests {
             do { try await controller.start(); return false }
             catch { await gate.markCompleted(); return true }
         }
-        let deadline = ProcessInfo.processInfo.systemUptime + 3
-        while !(await gate.entered), ProcessInfo.processInfo.systemUptime < deadline {
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        #expect(await gate.entered)
+        #expect(await waitUntil { await gate.entered })
         #expect(await controller.latestRecoveryState == .unknown)
         #expect(!(await gate.completed))
         await gate.release()
@@ -307,11 +303,7 @@ struct NativeMatrixControllerTests {
             await gate.callback()
         })
         try await controller.start()
-        let deadline = ProcessInfo.processInfo.systemUptime + 3
-        while !(await gate.entered), ProcessInfo.processInfo.systemUptime < deadline {
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        #expect(await gate.entered)
+        #expect(await waitUntil { await gate.entered })
         await gate.release()
         do {
             try await controller.reset(displayUUID: uuid)
@@ -384,11 +376,7 @@ struct NativeMatrixControllerTests {
         let controller = NativeColorFilterController(executable: helper, directory: directory,
                                                      onFailure: { _ in await gate.callback() })
         try await controller.start()
-        let deadline = ProcessInfo.processInfo.systemUptime + 3
-        while !(await gate.entered), ProcessInfo.processInfo.systemUptime < deadline {
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        #expect(await gate.entered)
+        #expect(await waitUntil { await gate.entered })
         let nextStart = Task { try await controller.start() }
         try await Task.sleep(for: .milliseconds(50))
         #expect(try Data(contentsOf: marker).count == 1)

@@ -86,16 +86,6 @@ struct EngineRecoveryConcurrencyTests {
         #expect(reveal ? state.isRevealing : !state.isEnabled)
         await engine.shutdown()
     }
-
-    private func waitUntil(_ predicate: () async -> Bool) async -> Bool {
-        let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: .seconds(5))
-        while clock.now < deadline {
-            if await predicate() { return true }
-            try? await Task.sleep(for: .milliseconds(1))
-        }
-        return false
-    }
 }
 
 private actor SuspendedRecoveryColorFilter: WarmthBackend {
