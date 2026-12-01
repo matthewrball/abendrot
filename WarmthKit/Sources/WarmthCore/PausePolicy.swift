@@ -269,14 +269,17 @@ public enum PausePolicy {
 
     /// Whether the full-screen pause holds the display of the app in front, so the popover does not
     /// call that app warm (#40). `heldDisplayIDs` are the displays the pause holds now (empty while
-    /// the preference is off). `frontAppDisplayIDs` are the displays the app's focused window is on;
-    /// nil (unknown) counts as every display, as it does for an exclusion.
+    /// the preference is off). `frontAppDisplayIDs` are the displays the app's focused window is on.
+    /// Nil (unknown, such as Finder with only the desktop in front) is held only when every display
+    /// in `onlineDisplayIDs` is: while a display the pause does not hold may be warm, the app may be
+    /// on it. With no display list (empty), nil counts as every display, as it does for an exclusion.
     public static func fullScreenPauseHoldsFrontApp(
         frontAppDisplayIDs: Set<CGDirectDisplayID>?,
-        heldDisplayIDs: Set<CGDirectDisplayID>
+        heldDisplayIDs: Set<CGDirectDisplayID>,
+        onlineDisplayIDs: Set<CGDirectDisplayID>
     ) -> Bool {
         guard !heldDisplayIDs.isEmpty else { return false }
-        guard let frontAppDisplayIDs else { return true }
+        guard let frontAppDisplayIDs else { return onlineDisplayIDs.isSubset(of: heldDisplayIDs) }
         return !frontAppDisplayIDs.isDisjoint(with: heldDisplayIDs)
     }
 

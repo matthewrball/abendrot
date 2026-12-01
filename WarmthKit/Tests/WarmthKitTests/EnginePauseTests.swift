@@ -185,8 +185,12 @@ struct EnginePauseTests {
         #expect(other.isFullScreenPauseActive)
         #expect(other.isFrontAppFullScreenPaused == false)
 
-        // The app's display is unknown: it counts as held, as an exclusion would.
-        await engine.setFrontmostApp("com.apple.iCal", onDisplays: nil, fullScreenDisplays: [1])
+        // The app's display is unknown and display B is still warm: it is not held (1.1.20 said
+        // "Warm here" for Finder's desktop beside a full-screen app on the other display).
+        await engine.setFrontmostApp("com.apple.finder", onDisplays: nil, fullScreenDisplays: [1])
+        #expect(await engine.state.isFrontAppFullScreenPaused == false)
+        // Both displays held: an app on unknown displays is held wherever it is.
+        await engine.setFrontmostApp("com.apple.finder", onDisplays: nil, fullScreenDisplays: [1, 2])
         #expect(await engine.state.isFrontAppFullScreenPaused)
 
         await engine.setFrontmostApp("com.apple.iCal", onDisplays: [1], fullScreenDisplays: [])

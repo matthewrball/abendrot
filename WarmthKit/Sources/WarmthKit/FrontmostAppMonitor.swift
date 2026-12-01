@@ -10,10 +10,10 @@ import AppKit
 /// Whether Abendrot itself counts as the app in front (#40). A click in its popover activates it,
 /// but that is not a real focus change: warmth, pauses and the popover keep following the app the
 /// user was in. Abendrot counts once one of its titled windows (Settings, About, onboarding) is
-/// key, and stops when it has no key window or another app comes forward. While a popover is
-/// shown nothing changes, because activation can hand the key back to a Settings window that
-/// sits behind the app in front. Set by `FrontmostAppMonitor`; read by the window filter, which
-/// samples the front app on its own.
+/// key while macOS reports it in front, and stops when it has no key window or another app comes
+/// forward. While a popover is shown nothing changes, because activation can hand the key back to
+/// a Settings window that sits behind the app in front. Set by `FrontmostAppMonitor`; read by the
+/// window filter, which samples the front app on its own.
 @MainActor
 package enum OwnAppFocus {
     package internal(set) static var countsAsFront = false
@@ -239,15 +239,13 @@ public final class FrontmostAppMonitor {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.ownFocusCheckPending = false
-                let counts = Self.ownAppCounts(
-                    key: Self.ownKeyWindow(), previously: self.ownAppCounts,
-                    popoverShown: self.popoverOnScreen)
-                guard counts != self.ownAppCounts else { return }
-                self.ownAppCounts = counts
-                // Before Abendrot is reported in front, its activation delivers instead.
                 let front = NSWorkspace.shared.frontmostApplication
-                guard front?.processIdentifier == ProcessInfo.processInfo.processIdentifier else { return }
-                self.deliver(front)
+                let check = Self.focusCheck(
+                    key: Self.ownKeyWindow(), previously: self.ownAppCounts,
+                    popoverShown: self.popoverOnScreen, frontPID: front?.processIdentifier,
+                    ownPID: ProcessInfo.processInfo.processIdentifier)
+                self.ownAppCounts = check.counts
+                if check.deliver { self.deliver(front) }
             }
         }
     }
@@ -319,6 +317,21 @@ public final class FrontmostAppMonitor {
         case .none: return false
         case .other: return previously
         }
+    }
+
+    /// A key-window change: the new `ownAppCounts`, and whether to deliver Abendrot as the front app.
+    /// While another app is still reported in front it can only end Abendrot's count, never start
+    /// it. Settings may become key before Abendrot's activation is reported; a count started then
+    /// could outlast it while that app stays in front, and the next click in the popover would then
+    /// lift a paused app's pause. Abendrot's activation reads the key window itself, so a change is
+    /// delivered only while Abendrot is reported in front.
+    nonisolated static func focusCheck(
+        key: OwnKeyWindow, previously: Bool, popoverShown: Bool, frontPID: pid_t?, ownPID: pid_t
+    ) -> (counts: Bool, deliver: Bool) {
+        let inFront = frontPID == ownPID
+        let read = ownAppCounts(key: key, previously: previously, popoverShown: popoverShown)
+        let counts = inFront ? read : previously && read
+        return (counts, inFront && counts != previously)
     }
 
     /// The app warmth and the popover follow. While Abendrot is in front without counting, that is

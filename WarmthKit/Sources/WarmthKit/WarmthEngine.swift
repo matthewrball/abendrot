@@ -589,7 +589,8 @@ public actor WarmthEngine {
     private func refreshPublishedPauseFlags() -> Bool {
         let active = box.pausesForFullScreen && !box.fullScreenDisplayIDs.isEmpty
         let holdsFrontApp = PausePolicy.fullScreenPauseHoldsFrontApp(
-            frontAppDisplayIDs: box.frontmostDisplayIDs, heldDisplayIDs: effectiveFullScreenIDs())
+            frontAppDisplayIDs: box.frontmostDisplayIDs, heldDisplayIDs: effectiveFullScreenIDs(),
+            onlineDisplayIDs: Set(box.value.displays.map { $0.id.currentDisplayID }))
         let changed = box.value.timedPause != box.timedPause
             || box.value.pausesForFullScreen != box.pausesForFullScreen
             || box.value.isFullScreenPauseActive != active

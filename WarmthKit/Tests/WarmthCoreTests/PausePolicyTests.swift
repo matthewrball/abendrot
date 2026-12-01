@@ -269,19 +269,26 @@ struct PausePolicyTests {
 
     @Test("The full-screen pause holds the app in front only when its window is on a held display (#40)")
     func fullScreenPauseHoldsFrontApp() {
+        let one: Set<CGDirectDisplayID> = [1], two: Set<CGDirectDisplayID> = [1, 2]
         // Calendar full screen on the only display: the display it is on is held.
-        #expect(PausePolicy.fullScreenPauseHoldsFrontApp(frontAppDisplayIDs: [1], heldDisplayIDs: [1]))
+        #expect(PausePolicy.fullScreenPauseHoldsFrontApp(frontAppDisplayIDs: [1], heldDisplayIDs: [1], onlineDisplayIDs: one))
         // A window spanning two displays is held when either one is.
-        #expect(PausePolicy.fullScreenPauseHoldsFrontApp(frontAppDisplayIDs: [1, 2], heldDisplayIDs: [2]))
+        #expect(PausePolicy.fullScreenPauseHoldsFrontApp(frontAppDisplayIDs: [1, 2], heldDisplayIDs: [2], onlineDisplayIDs: two))
         // Another app fills the other display: this app's display stays warm.
-        #expect(!PausePolicy.fullScreenPauseHoldsFrontApp(frontAppDisplayIDs: [2], heldDisplayIDs: [1]))
+        #expect(!PausePolicy.fullScreenPauseHoldsFrontApp(frontAppDisplayIDs: [2], heldDisplayIDs: [1], onlineDisplayIDs: two))
         // Nothing held (the preference is off, or no window covers a display).
-        #expect(!PausePolicy.fullScreenPauseHoldsFrontApp(frontAppDisplayIDs: [1], heldDisplayIDs: []))
-        #expect(!PausePolicy.fullScreenPauseHoldsFrontApp(frontAppDisplayIDs: nil, heldDisplayIDs: []))
-        // Unknown displays count as every display, as an exclusion does.
-        #expect(PausePolicy.fullScreenPauseHoldsFrontApp(frontAppDisplayIDs: nil, heldDisplayIDs: [1]))
+        #expect(!PausePolicy.fullScreenPauseHoldsFrontApp(frontAppDisplayIDs: [1], heldDisplayIDs: [], onlineDisplayIDs: one))
+        #expect(!PausePolicy.fullScreenPauseHoldsFrontApp(frontAppDisplayIDs: nil, heldDisplayIDs: [], onlineDisplayIDs: two))
+        // Unknown displays (Finder with only the desktop in front) are held only when every display
+        // is: with one display held and another warm, the app may be on the warm one.
+        #expect(PausePolicy.fullScreenPauseHoldsFrontApp(frontAppDisplayIDs: nil, heldDisplayIDs: [1], onlineDisplayIDs: one))
+        #expect(PausePolicy.fullScreenPauseHoldsFrontApp(frontAppDisplayIDs: nil, heldDisplayIDs: [1, 2], onlineDisplayIDs: two))
+        #expect(!PausePolicy.fullScreenPauseHoldsFrontApp(frontAppDisplayIDs: nil, heldDisplayIDs: [1], onlineDisplayIDs: two))
+        #expect(!PausePolicy.fullScreenPauseHoldsFrontApp(frontAppDisplayIDs: nil, heldDisplayIDs: [2], onlineDisplayIDs: two))
+        // No display list yet: unknown displays count as every display, as an exclusion does.
+        #expect(PausePolicy.fullScreenPauseHoldsFrontApp(frontAppDisplayIDs: nil, heldDisplayIDs: [1], onlineDisplayIDs: []))
         // An empty set is on no display, so nothing holds it.
-        #expect(!PausePolicy.fullScreenPauseHoldsFrontApp(frontAppDisplayIDs: [], heldDisplayIDs: [1]))
+        #expect(!PausePolicy.fullScreenPauseHoldsFrontApp(frontAppDisplayIDs: [], heldDisplayIDs: [1], onlineDisplayIDs: one))
     }
 
     @Test("The popover names a standing pause only when it holds every screen neutral (#40)")

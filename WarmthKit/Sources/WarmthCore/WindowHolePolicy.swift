@@ -78,7 +78,7 @@ public enum WindowHolePolicy {
     /// normal (`setLevel`, a floating panel, a child of a raised window) in place of the document
     /// tag (bit 0), and clears it at the normal level. Menu windows did not carry it on macOS
     /// 26.7.3 (a context menu reads tags `0x41400f2c80`, a menu-bar menu `0x40000041400f6c00`), but
-    /// they do on macOS 27.2.1: Finder's padded menu-bar and context menus both read `0x1400d2082`.
+    /// Finder's padded menu-bar and context menus do on macOS 27.2.1: both read `0x1400d2082`.
     /// A titled glass alert raised to the menu level reads `0x1004c2802` on macOS 26.7.3, and
     /// LuLu's alert reads `0x2001004c2802` on macOS 27.2.1 (#38).
     static let floatingTag: UInt64 = 1 << 1
