@@ -45,15 +45,15 @@
     <Program_Install_Support>Install and Uninstall</Program_Install_Support>
     <Program_OS_Support>Mac OS X</Program_OS_Support>
     <Program_Language>English</Program_Language>
-    <Program_Change_Info>Settings is a compact window that should fit each tab without scrolling. Warmth holds the slider, Cozy mode, Mode, Location and late night; Pause holds full screen, Paused apps and Keep other windows warm; Statistics and Updates move into General. Full screen gets a switch in the popover.</Program_Change_Info>
+    <Program_Change_Info>Settings is a compact window; each tab should fit without scrolling in its usual state. Warmth holds the slider, Cozy mode, Mode, Location and late night; Pause holds full screen, Paused apps and Keep other windows warm; General gains Statistics and Updates. Full screen gets a switch in the popover.</Program_Change_Info>
     <Program_Specific_Category>Desktop</Program_Specific_Category>
     <Program_Categories>Desktop::Other</Program_Categories>
     <Program_Category_Class>Desktop::Other</Program_Category_Class>
     <Program_System_Requirements>macOS 12 Monterey or later, Apple silicon or Intel</Program_System_Requirements>
     <File_Info>
-      <File_Size_Bytes>10405077</File_Size_Bytes>
-      <File_Size_K>10161</File_Size_K>
-      <File_Size_MB>9.92</File_Size_MB>
+      <File_Size_Bytes>10386453</File_Size_Bytes>
+      <File_Size_K>10143</File_Size_K>
+      <File_Size_MB>9.91</File_Size_MB>
     </File_Info>
     <Expire_Info>
       <Has_Expire_Info>N</Has_Expire_Info>
