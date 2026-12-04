@@ -4,7 +4,7 @@ import WarmthKit
 // MARK: - AdvancedExpansion
 //
 // The "liquid expansion" power rows: the per-display "Override" rows, plus the
-// per-app exclusions deep-link. (Reveal-during-captures dropped for v1.0 — gamma/DDC screenshots are
+// Paused apps deep-link. (Reveal-during-captures dropped for v1.0 — gamma/DDC screenshots are
 // already un-tinted at scanout, so the only capturable case is overlay-only; revisit post-launch.)
 //
 // Per-display "Custom warmth" lives here now (a simple toggle + slider, no jargon), surfaced only
@@ -43,13 +43,13 @@ struct AdvancedExpansion: View {
 
             DividerLine()
 
-            // Per-app exclusions — the popover is the quick surface; the full picker lives in
-            // Settings → Advanced. This row opens it there directly (deep-links the tab).
+            // Paused apps: the popover is the quick surface; the full list lives in
+            // Settings → Pause. This row opens it there directly (deep-links the tab).
             Button {
-                SettingsWindowController.show(model: model, tab: .advanced, focusExcludedApps: true)
+                SettingsWindowController.show(model: model, tab: .pause, focusExcludedApps: true)
             } label: {
                 HStack {
-                    Label("Per-app exclusions", systemImage: "app.badge.checkmark")
+                    Label("Paused apps", systemImage: "app.badge.checkmark")
                         .font(Theme.Typography.ui(12))
                         .foregroundStyle(Theme.Color.textMuted)
                     Spacer()

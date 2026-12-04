@@ -4,7 +4,9 @@ import Foundation
 @testable import WarmthCore
 @testable import HardwareDDC
 
-@Suite("Recovery respects newer neutral requests", .timeLimit(.minutes(1)))
+// Two minutes: each test can run two 30 s waits, and a double timeout should report both
+// messages rather than the suite's limit.
+@Suite("Recovery respects newer neutral requests", .timeLimit(.minutes(2)))
 struct EngineRecoveryConcurrencyTests {
     @Test("Off requested during a recovery write leaves the display neutral")
     func offDuringRecovery() async {

@@ -85,7 +85,7 @@ private struct PressScaleButtonStyle: ButtonStyle {
 
 /// Timed pause, the current app, and full-screen pause. One quiet group in the glass popover —
 /// not a nested system menu. Timed actions are pills; the app in front shows its pause in place;
-/// full screen shows On or Off as a standing rule.
+/// full screen is a standing rule with a switch.
 struct SessionPauseControl: View {
     @ObservedObject var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -98,7 +98,7 @@ struct SessionPauseControl: View {
     }
 
     private enum SessionRow: Hashable {
-        case app, fullScreen
+        case app
     }
 
     var body: some View {
@@ -222,7 +222,7 @@ struct SessionPauseControl: View {
     // MARK: Rows
 
     /// The app in front, with its pause state shown in place: a pause badge on its icon, "Paused while
-    /// in front", an ember tint, and a Resume action. Pausing adds the app to Excluded apps, so the
+    /// in front", an ember tint, and a Resume action. Pausing adds the app to Paused apps, so the
     /// pause is remembered until it is resumed here or removed in Settings.
     private var appRow: some View {
         let paused = appExcluded
@@ -289,45 +289,41 @@ struct SessionPauseControl: View {
         .help(appHelp)
     }
 
-    /// Full screen is a standing rule, not a pause in progress, so it shows On or Off rather than
-    /// the pause badge.
+    /// Full screen is a standing rule, not a pause in progress, so it gets a switch, the control
+    /// people read as a setting, while the app row keeps its Pause and Resume (#40). The same
+    /// setting as Settings → Pause → In full screen.
     private var fullScreenRow: some View {
         let on = model.state.pausesForFullScreen
-        return Button { model.setPausesForFullScreen(!on) } label: {
-            HStack(spacing: 11) {
-                Image(systemName: "arrow.up.left.and.arrow.down.right")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Theme.Color.textMuted)
-                    .frame(width: 22, height: 22)
-                    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Full screen")
-                        .font(Theme.Typography.ui(12.5, weight: .semibold))
-                        .foregroundStyle(Theme.Color.textPrimary)
-                    Text(on ? "Pauses whenever an app fills the screen" : "Stays warm in full screen")
-                        .font(Theme.Typography.ui(11))
-                        .foregroundStyle(Theme.Color.textFaint)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                Text(on ? "On" : "Off")
-                    .font(Theme.Typography.ui(11.5, weight: .semibold))
-                    .foregroundStyle(on ? Theme.Color.textPrimary : Theme.Color.textMuted)
-                    .padding(.horizontal, 9)
-                    .frame(height: 24)
-                    .background(Color.white.opacity(on ? 0.1 : 0.07), in: Capsule())
+        return HStack(spacing: 11) {
+            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Theme.Color.textMuted)
+                .frame(width: 22, height: 22)
+                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Full screen")
+                    .font(Theme.Typography.ui(12.5, weight: .semibold))
+                    .foregroundStyle(Theme.Color.textPrimary)
+                Text(on ? "Pauses for full-screen apps" : "Stays warm in full screen")
+                    .font(Theme.Typography.ui(11))
+                    .foregroundStyle(Theme.Color.textFaint)
+                    .lineLimit(1)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background { rowBackground(highlighted: false, hovered: hoveredRow == .fullScreen) }
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            // The switch speaks for the row: its label, its state and its action.
+            .accessibilityHidden(true)
+            Spacer(minLength: 8)
+            Toggle("Pause in full screen", isOn: Binding(
+                get: { model.state.pausesForFullScreen },
+                set: { model.setPausesForFullScreen($0) }
+            ))
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .tint(Theme.Color.accent)
+            .labelsHidden()
         }
-        .buttonStyle(PressScaleButtonStyle())
-        .onHover { hoveredRow = $0 ? .fullScreen : (hoveredRow == .fullScreen ? nil : hoveredRow) }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Pause in full screen")
-        .accessibilityValue(on ? "On" : "Off")
-        .accessibilityAddTraits(.isButton)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
     }
 
     private func actionPill(_ title: String, symbol: String, highlighted: Bool) -> some View {
@@ -397,10 +393,13 @@ struct SessionPauseControl: View {
         let keepsOthersWarm = model.state.keepsOtherWindowsWarm
         #endif
         if paused {
-            return keepsOthersWarm ? "Its windows stay neutral" : "Paused while in front"
+            return keepsOthersWarm ? "Its windows show true color" : "Paused while in front"
         }
-        let warmingNow = model.state.isEnabled && model.state.timedPause == nil
-        guard warmingNow else { return "Warms here when warmth is on" }
+        if model.state.timedPause != nil {
+            return heldByFullScreen ? "Paused in full screen" : "Warms here after the pause"
+        }
+        // The pause group hides with the master switch; kept for the accessibility value.
+        guard model.state.isEnabled else { return "Warms here when warmth is on" }
         return heldByFullScreen ? "Paused in full screen" : "Warm here"
     }
 
@@ -414,7 +413,7 @@ struct SessionPauseControl: View {
         guard let appName else { return "" }
         return appExcluded
             ? "Warmth is paused whenever \(appName) is in front. Click to resume."
-            : "Pause warmth whenever \(appName) is in front. It's added to Excluded apps in Settings."
+            : "Pause warmth whenever \(appName) is in front. It's added to Paused apps in Settings."
     }
 
     private func pillHelp(_ id: PausePill) -> String {

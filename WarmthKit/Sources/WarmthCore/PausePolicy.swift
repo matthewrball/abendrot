@@ -286,7 +286,7 @@ public enum PausePolicy {
     /// A standing pause that holds every screen neutral right now, which the popover names instead
     /// of showing a warmth it is not applying (#40).
     public enum StandingHold: Sendable, Equatable {
-        /// The app in front is paused (it is in the Excluded apps list).
+        /// The app in front is paused (it is in the Paused apps list).
         case appInFront
         /// The full-screen pause holds the screen the app in front is on.
         case fullScreen

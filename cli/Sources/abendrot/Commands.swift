@@ -405,7 +405,7 @@ struct PauseFullScreen: ParsableCommand {
 
 // MARK: - late-night
 //
-// Sunset mode's opt-in second stage ("Deepen late at night" in Settings → General): the evening
+// Sunset mode's opt-in second stage ("Deepen late at night" in Settings → Warmth): the evening
 // still arrives with the real sunset, then eases warmer before a bedtime and holds until sunrise.
 // Each command sends only its own field, through the same persist → post → ack path as `set`.
 

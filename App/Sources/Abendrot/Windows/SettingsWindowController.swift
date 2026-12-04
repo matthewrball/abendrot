@@ -19,9 +19,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     /// Closes the menu-bar popover through `NSPopover`, so it posts didClose and `isShown` turns
     /// false. Set by the app delegate. Returns false when no popover was shown.
     static var closeMenuBarPopover: (() -> Bool)?
-    /// First content-fit (on open) is instant; later fits (mode/tab changes) animate.
-    private var hasFitContent = false
-
+    /// Set on the first `focus()`: only the window's first appearance picks a first responder.
+    private var hasShown = false
     /// Open (or re-focus) the Settings window for the given model, optionally deep-linking a tab.
     ///
     /// Two things have to happen, in order:
@@ -45,7 +44,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         }
         Task { @MainActor in
             // Set the tab BEFORE the early return so re-focusing an already-open window also
-            // deep-links (clicking "Manage…" while Settings is open jumps it to Advanced).
+            // deep-links (clicking "Paused apps" while Settings is open jumps it to Pause).
             if let tab { model.settingsTab = tab }
             if focusExcludedApps { model.excludedAppsFocusRequest = UUID() }
             if let existing = shared {
@@ -62,24 +61,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    /// Size the window once so it fits the screen, then leave it there. Later tab changes scroll
-    /// the detail pane instead of moving the window.
-    static func fitDetailContentHeight(_ contentHeight: CGFloat) {
-        guard contentHeight > 1, let ctrl = shared, let win = ctrl.window, !ctrl.hasFitContent else { return }
-        let visible = (win.screen ?? NSScreen.main)?.visibleFrame
-        let margin: CGFloat = 32
-        let maxHeight = max(win.minSize.height, (visible?.height ?? 720) - margin)
-        var frame = win.frame
-        frame.size.height = min(720, maxHeight)
-        frame.size.width = min(max(frame.width, win.minSize.width), (visible?.width ?? 720) - margin)
-        win.setFrame(frame, display: true, animate: false)
-        win.center()
-        ctrl.hasFitContent = true
-    }
-
     private init(model: AppModel) {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 720, height: 824),
+            // Resized below, once the title bar's height is known.
+            contentRect: NSRect(origin: .zero, size: SettingsView.contentSize),
             // `.fullSizeContentView` MUST be present at creation for the glass chrome.
             styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
             backing: .buffered,
@@ -93,13 +78,17 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         // window moved instead of the slider thumb. The window stays draggable by its transparent
         // title-bar strip (where the traffic-light buttons live). (Settings slider-drag bug fix.)
         window.isMovableByWindowBackground = false
-        window.minSize = NSSize(width: 700, height: 520)
-        window.center()
-
+        // Measure the title bar before the hosting controller arrives: assigning it collapses the
+        // still-empty window to 1 x 1 until SwiftUI's first layout.
+        let titleBar = window.frame.height - window.contentLayoutRect.height
         let hosting = NSHostingController(rootView: SettingsView(model: model))
         window.contentViewController = hosting
-        // The first height preference sizes the window to the screen once. Later tabs scroll
-        // instead of moving the window. See `fitDetailContentHeight`.
+        // Compact and the same size on every tab (#35); a longer tab scrolls inside the detail
+        // column. The view gets `contentSize` below the title bar, whose height differs by macOS.
+        let size = NSSize(width: SettingsView.contentSize.width, height: SettingsView.contentSize.height + titleBar)
+        window.minSize = size
+        window.setContentSize(size)
+        window.center()
 
         super.init(window: window)
         window.delegate = self
@@ -116,6 +105,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         // `.accessory` agent apps don't reliably foreground a window via activate() alone; this is a
         // pure z-order safety net (key status is already set by makeKeyAndOrderFront above).
         window?.orderFrontRegardless()
+        if !hasShown {
+            hasShown = true
+            // A window sized before it appears gets its first text field as first responder, and
+            // focus opens the Location suggestions over the Warmth tab. Start with nothing focused.
+            window?.makeFirstResponder(nil)
+        }
     }
 
     // MARK: NSWindowDelegate

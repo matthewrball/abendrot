@@ -302,11 +302,61 @@ enum ScreenshotHarness {
         shot("popover-paused-day", width: 330, colorScheme: colorScheme, into: out) {
             PopoverView(model: dayPauseModel)
         }
-        let advancedModel = AppModel(previewState: MockWarmthState.warming)
-        advancedModel.settingsTab = .advanced
-        advancedModel.excludedApps = ["com.apple.Preview", "com.apple.finder", "com.apple.Safari", "com.apple.Notes"]
-        shot("settings-advanced-apps", width: 720, colorScheme: colorScheme, into: out) {
-            SettingsView(model: advancedModel, scrolls: false)
+        // A timed pause while the full-screen pause holds the app's screen: the row says full screen,
+        // since the screen stays neutral after the timed pause ends (#40).
+        var pausedFullScreen = fullScreen
+        pausedFullScreen.timedPause = TimedPause(until: Date(timeIntervalSinceNow: 3600), kind: .oneHour)
+        let pausedFullScreenModel = AppModel(previewState: pausedFullScreen)
+        pausedFullScreenModel.frontAppBundleID = "com.apple.iCal"
+        pausedFullScreenModel.frontAppIsLive = true
+        shot("popover-paused-full-screen", width: 330, colorScheme: colorScheme, into: out) {
+            PopoverView(model: pausedFullScreenModel)
+        }
+        // Full screen switched off: the popover row keeps its height (#40).
+        var fullScreenOff = MockWarmthState.warming
+        fullScreenOff.pausesForFullScreen = false
+        let fullScreenOffModel = AppModel(previewState: fullScreenOff)
+        fullScreenOffModel.frontAppBundleID = "com.apple.Preview"
+        fullScreenOffModel.frontAppIsLive = true
+        shot("popover-full-screen-off", width: 330, colorScheme: colorScheme, into: out) {
+            PopoverView(model: fullScreenOffModel)
+        }
+        // Settings is a compact window, the same size on every tab (#35). Shots render each tab at
+        // its natural height, never less than the 442 points below the title bar: a taller shot
+        // scrolls in the window.
+        let manyApps = ["com.apple.Preview", "com.apple.finder", "com.apple.Safari", "com.apple.Notes",
+                        "com.apple.iCal", "com.apple.TextEdit"]
+        for (name, apps, keepWarm) in [("settings-pause-apps", Array(manyApps.prefix(4)), false),
+                                       ("settings-pause-apps-scroll", manyApps, false),
+                                       ("settings-pause-keep-warm", Array(manyApps.prefix(4)), true)] {
+            var pauseState = MockWarmthState.warming
+            pauseState.keepsOtherWindowsWarm = keepWarm
+            let pauseTabModel = AppModel(previewState: pauseState)
+            pauseTabModel.settingsTab = .pause
+            pauseTabModel.excludedApps = Set(apps)
+            shot(name, width: SettingsView.contentSize.width, colorScheme: colorScheme, into: out) {
+                SettingsView(model: pauseTabModel, scrolls: false)
+            }
+        }
+        // Warmth in Manual, with warmth off, and with Cozy on (its note opens under the row).
+        for variant in ["manual", "off", "cozy"] {
+            var warmthState = MockWarmthState.warming
+            if variant == "manual" { warmthState.scheduleMode = .alwaysOn }
+            if variant == "off" { warmthState.isEnabled = false }
+            if variant == "cozy" { warmthState.warmestPoint = .warmestSupported }
+            let warmthModel = AppModel(previewState: warmthState)
+            warmthModel.settingsTab = .warmth
+            shot("settings-warmth-\(variant)", width: SettingsView.contentSize.width, colorScheme: colorScheme, into: out) {
+                SettingsView(model: warmthModel, scrolls: false)
+            }
+        }
+        // Two displays fit; three scroll inside the detail column.
+        var twoDisplays = MockWarmthState.warming
+        twoDisplays.displays = Array(twoDisplays.displays.prefix(2))
+        let twoDisplaysModel = AppModel(previewState: twoDisplays)
+        twoDisplaysModel.settingsTab = .displays
+        shot("settings-displays-two", width: SettingsView.contentSize.width, colorScheme: colorScheme, into: out) {
+            SettingsView(model: twoDisplaysModel, scrolls: false)
         }
         var paused = MockWarmthState.warming
         paused.timedPause = TimedPause(until: Date(timeIntervalSinceNow: 3600), kind: .oneHour)
@@ -319,11 +369,11 @@ enum ScreenshotHarness {
         for tab in SettingsTab.allCases {
             let model = AppModel(previewState: MockWarmthState.warming)
             model.settingsTab = tab
-            shot("settings-\(tab.rawValue)", width: 720, colorScheme: colorScheme, into: out) {
+            shot("settings-\(tab.rawValue)", width: SettingsView.contentSize.width, colorScheme: colorScheme, into: out) {
                 SettingsView(model: model, scrolls: false)
             }
         }
-        // The late-night stage on General: an ordinary night, then the nights that bend the strip.
+        // The late-night stage on Warmth: an ordinary night, then the nights that bend the strip.
         // Places, dates and clocks are fixed so the shots do not depend on where or when they are taken.
         func evening(_ month: Int, _ day: Int) -> Date {
             var utc = Calendar(identifier: .gregorian)
@@ -351,7 +401,9 @@ enum ScreenshotHarness {
             model.userCoordinate = .init(latitude: night.place.latitude, longitude: night.place.longitude)
             model.previewNight = (night.at, TimeZone(identifier: night.clock)!)
             model.previewLateNight(bedtimeMinutes: night.bedtime, strength: night.strength, cozy: night.cozy)
-            shot("settings-general-latenight-\(night.name)", width: 720, colorScheme: colorScheme, into: out) {
+            model.settingsTab = .warmth
+            shot("settings-warmth-latenight-\(night.name)", width: SettingsView.contentSize.width,
+                 colorScheme: colorScheme, into: out) {
                 SettingsView(model: model, scrolls: false)
             }
         }
@@ -374,7 +426,9 @@ enum ScreenshotHarness {
             model.userCoordinate = .init(latitude: place.latitude, longitude: place.longitude)
             model.previewNight = (evening(month, day), TimeZone(identifier: clock)!)
             model.previewLateNight(bedtimeMinutes: bedtime, easeMinutes: ease)
-            shot("settings-general-latenight-\(name)", width: 720, colorScheme: colorScheme, into: out) {
+            model.settingsTab = .warmth
+            shot("settings-warmth-latenight-\(name)", width: SettingsView.contentSize.width,
+                 colorScheme: colorScheme, into: out) {
                 SettingsView(model: model, scrolls: false)
             }
         }

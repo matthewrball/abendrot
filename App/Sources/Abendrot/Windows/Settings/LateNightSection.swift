@@ -3,7 +3,7 @@ import WarmthKit
 
 // MARK: - LateNightSection
 
-/// Sunset mode's opt-in second stage, in General under Location: the evening still arrives with
+/// Sunset mode's opt-in second stage, in Warmth under Location: the evening still arrives with
 /// the real sunset, then deepens by a bedtime the user picks and holds until sunrise.
 ///
 /// The strip explains the night; the stepper and slider set it. Off by default, and off shows
@@ -17,7 +17,7 @@ struct LateNightSection: View {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Deepen late at night")
-                        .font(Theme.Typography.ui(13))
+                        .font(Theme.Typography.ui(12.5, weight: .semibold))
                         .foregroundStyle(Theme.Color.textPrimary)
                     Text("Ease warmer before bed, then hold until sunrise.")
                         .font(Theme.Typography.ui(11.5))

@@ -7,6 +7,9 @@ struct CityAutocomplete: View {
     /// Onboarding sits this field near the card's bottom, so the dropdown must open UPWARD there or it's
     /// clipped by the card edge and overlaps the primary button. Settings has room below (default).
     var opensUpward: Bool = false
+    /// A list wider than the field (Settings' compact Location row). It hangs from the field's
+    /// trailing edge, so it grows toward the window's middle rather than past its edge.
+    var dropdownWidth: CGFloat? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var fieldFocused: Bool
@@ -55,10 +58,11 @@ struct CityAutocomplete: View {
             // a height-constrained host (the onboarding card) from clipping content/button below, and it's
             // the right behaviour anywhere (a menu should float over content, not shove it). The offset ≈
             // the field's height; `zIndex` lifts the whole picker above sibling content while open.
-            .overlay(alignment: opensUpward ? .bottomLeading : .topLeading) {
+            .overlay(alignment: dropdownAlignment) {
                 if isOpen {
                     dropdown
-                        .frame(maxWidth: .infinity)
+                        .frame(width: dropdownWidth)
+                        .frame(maxWidth: dropdownWidth == nil ? .infinity : nil)
                         .offset(y: opensUpward ? -44 : 44)
                         .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: opensUpward ? .bottom : .top)))
                 }
@@ -78,6 +82,15 @@ struct CityAutocomplete: View {
             }
         }
         .animation(Theme.Motion.controlReveal(reduceMotion: reduceMotion), value: isOpen)
+    }
+
+    private var dropdownAlignment: Alignment {
+        switch (opensUpward, dropdownWidth != nil) {
+        case (true, true): return .bottomTrailing
+        case (true, false): return .bottomLeading
+        case (false, true): return .topTrailing
+        case (false, false): return .topLeading
+        }
     }
 
     private var searchField: some View {

@@ -34,10 +34,10 @@ final class AppModel: ObservableObject {
     @Published var isAdvancedExpanded: Bool = false
 
     /// Which Settings tab is selected — bound to the sidebar so the popover can deep-link (e.g. the
-    /// "Per-app exclusions" row opens Settings → Advanced).
+    /// "Paused apps" row opens Settings → Pause).
     @Published var settingsTab: SettingsTab = .general
 
-    /// One-shot focus cue for Settings -> Advanced -> Excluded apps.
+    /// One-shot focus cue for Settings → Pause → Paused apps.
     @Published var excludedAppsFocusRequest: UUID?
 
     /// One-shot focus cue for Settings -> General -> Maximum warmth.
@@ -53,7 +53,7 @@ final class AppModel: ObservableObject {
     @Published var revealMode: RevealMode = .hold
 
     /// Bundle ids the user has excluded — while one is frontmost the engine suspends warmth (true
-    /// colour) across all displays. The UI source of truth for the Advanced → Excluded apps picker;
+    /// colour) across all displays. The UI source of truth for the Pause → Paused apps list;
     /// mirrored into the engine via `setExcludedApps`. Persisted; restored in `applyPersistedState()`.
     @Published var excludedApps: Set<String> = []
 
@@ -549,7 +549,7 @@ final class AppModel: ObservableObject {
             setRevealMode(mode, userInitiated: false)
         }
 
-        // Excluded apps (suspend warmth while one is frontmost). Fresh install = none.
+        // Paused apps (suspend warmth while one is frontmost). Fresh install = none.
         if let arr = cfPrefStringArray(PreferenceKey.excludedApps) {
             let validApps = ControlValidation.normalizedPersistedBundleIDs(arr)
             if !validApps.isEmpty || arr.isEmpty {
@@ -1524,7 +1524,7 @@ final class AppModel: ObservableObject {
         return "Today's sunset ≈ \(time)"
     }
 
-    /// Add one bundle id to the exclusion set (Advanced → Excluded apps "Add app…").
+    /// Add one bundle id to the exclusion set (Pause → Paused apps "Add app…").
     func addExcludedApp(_ id: String) { setExcludedApps(excludedApps.union([id])) }
 
     /// Remove one bundle id from the exclusion set (the row's ✕ button).
@@ -1544,7 +1544,7 @@ final class AppModel: ObservableObject {
     }
 
     /// `totalWarmedSeconds` rendered as "2d 17h 41m", dropping leading-zero top units and seconds.
-    /// Shared by the Statistics tab and the About window so the two read the same.
+    /// Shared by the General tab and the About window so the two read the same.
     var warmedDurationString: String {
         let s = max(0, Int(totalWarmedSeconds))
         let d = s / 86400, h = (s % 86400) / 3600, m = (s % 3600) / 60

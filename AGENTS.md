@@ -210,7 +210,7 @@ abendrot pause fullscreen on
 
 ### `abendrot late-night [status] [--json]` / `on` / `off` / `bedtime <time>` / `warmth [<strength>] [--kelvin <kelvin>]` / `cozy on|off` / `ease <minutes>`
 
-Sunset mode's opt-in second stage ("Deepen late at night" in Settings → General). The evening
+Sunset mode's opt-in second stage ("Deepen late at night" in Settings → Warmth). The evening
 still arrives with the real sunset; the screen then eases warmer before a bedtime and holds
 until sunrise. Off by default. It only acts in **Sunset mode**: in `always-on` or `off` the
 commands still save the value, exit 0, and print `late-night takes effect in Sunset mode` to

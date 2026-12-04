@@ -6,7 +6,7 @@ import WarmthKit
 struct DisplaysTab: View {
     @ObservedObject var model: AppModel
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 12) {
             TabHeader(title: model.state.displays.count == 1 ? "Display" : "Displays", subtitle: "Each connected display and its warming settings.")
             if let inactiveMessage {
                 Label(inactiveMessage, systemImage: "clock")
@@ -20,7 +20,7 @@ struct DisplaysTab: View {
                         in: RoundedRectangle(cornerRadius: Theme.Radius.control - 1, style: .continuous)
                     )
             }
-            VStack(spacing: 12) {
+            VStack(spacing: 8) {
                 ForEach(model.state.displays) { display in
                     DisplayConfigRow(display: display, model: model)
                 }
@@ -52,10 +52,10 @@ private struct DisplayConfigRow: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text(display.name)
-                    .font(Theme.Typography.ui(13, weight: .medium))
+                    .font(Theme.Typography.ui(12.5, weight: .semibold))
                     .foregroundStyle(Theme.Color.textPrimary)
                 Text(statusLine)
                     .font(Theme.Typography.ui(11.5))
@@ -69,7 +69,7 @@ private struct DisplayConfigRow: View {
             WarmingMethodPicker(display: display, model: model)
             PerDisplayWarmthControl(display: display, model: model)
         }
-        .padding(.vertical, 11)
+        .padding(.vertical, 8)
         .padding(.horizontal, 12)
         .background(Theme.Color.line.opacity(0.4),
                     in: RoundedRectangle(cornerRadius: Theme.Radius.control - 1, style: .continuous))
@@ -87,7 +87,7 @@ private struct DisplayConfigRow: View {
         case .colorFilter:
             return "Color filter"
         case .windowFilter:
-            return "Warm around the excluded app's windows"
+            return "Warm around a paused app's windows"
         case .overlay:
             return "Using a warm screen tint"
         case .off:

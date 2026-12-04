@@ -106,7 +106,7 @@ struct PopoverView: View {
         // `footer`. The Quit ⎋ (bottom-LEFT) is deliberately NOT enlarged — an intentional, hard-to-undo
         // action we must not invite by accident.
         .overlay(alignment: .topTrailing) {
-            Button { SettingsWindowController.show(model: model, tab: .general) } label: {
+            Button { SettingsWindowController.show(model: model, tab: .warmth) } label: {
                 Color.clear.frame(width: 96, height: 52).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -301,7 +301,7 @@ struct PopoverView: View {
             : "Neutral now. Warmth eases in around sunset."
     }
 
-    /// Explains the locked slider and links to the editable maximum (Settings → General). While the
+    /// Explains the locked slider and links to the editable maximum (Settings → Warmth). While the
     /// screen is neutral the readout says when warmth returns, so this line only describes the mode:
     /// a pause can span tonight's sunset.
     private func sunsetLockCaption(neutral: Bool) -> some View {
@@ -314,7 +314,7 @@ struct PopoverView: View {
                 .fixedSize(horizontal: false, vertical: true)
             Button {
                 model.maximumWarmthFocusRequest = UUID()
-                SettingsWindowController.show(model: model, tab: .general)
+                SettingsWindowController.show(model: model, tab: .warmth)
             } label: {
                 HStack(spacing: 3) {
                     Text("Adjust your maximum in Settings")

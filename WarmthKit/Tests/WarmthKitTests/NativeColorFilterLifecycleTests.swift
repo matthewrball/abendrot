@@ -256,7 +256,9 @@ private actor MatrixFailureGate {
     }
 }
 
-@Suite("Native matrix controller ordering")
+// The limit only bounds a hang: `await launch.value` never returns if the gate's callback is
+// never entered or released.
+@Suite("Native matrix controller ordering", .timeLimit(.minutes(2)))
 struct NativeMatrixControllerTests {
     @Test("startup failure awaits the unknown recovery notification before throwing")
     func awaitedStartupFailure() async throws {

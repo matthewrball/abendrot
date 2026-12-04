@@ -24,6 +24,9 @@ struct WarmSlider: View {
     /// false — its step already shows a big Kelvin readout + a "Set your warmth" heading, so the label is
     /// redundant — while keeping the full-size (non-compact) track + thumb.
     var showsHeader: Bool = true
+    /// Settings' compact window: the title, the Kelvin and the blue-light estimate share one row
+    /// above the track instead of the popover's large stacked readout.
+    var inlineReadout: Bool = false
     /// Show the draggable track. The popover hides it in Sunset mode because the clock owns warmth then,
     /// but still reuses the live Kelvin readout.
     var showsTrack: Bool = true
@@ -66,7 +69,11 @@ struct WarmSlider: View {
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 6 : 12) {
             if !compact && showsHeader {
-                warmthTicker
+                if inlineReadout, let kelvin {
+                    inlineTicker(kelvin)
+                } else {
+                    warmthTicker
+                }
             }
 
             if showsTrack {
@@ -90,10 +97,20 @@ struct WarmSlider: View {
             }
         }
         .overlay(alignment: .topLeading) {
-            if showKelvinInfo, kelvin != nil, neutralReadout == nil {
+            if showKelvinInfo, kelvin != nil, neutralReadout == nil, !inlineReadout {
                 kelvinTooltip
                     .offset(y: 88)
                     .transition(.scale(scale: 0.9, anchor: .topLeading).combined(with: .opacity))
+            }
+        }
+        // The inline readout's tooltip hangs from the readout's trailing end, under the ⓘ, and
+        // stays inside Settings' first card: a scrolled tab cannot clip its top, and it never
+        // reaches the schedule card below.
+        .overlay(alignment: .topTrailing) {
+            if showKelvinInfo, kelvin != nil, neutralReadout == nil, inlineReadout {
+                kelvinTooltip
+                    .offset(y: 28)
+                    .transition(.scale(scale: 0.9, anchor: .topTrailing).combined(with: .opacity))
             }
         }
         .zIndex(showKelvinInfo ? 10 : 0)
@@ -131,6 +148,40 @@ struct WarmSlider: View {
                 }
                 .animation(Theme.Motion.controlReveal(reduceMotion: reduceMotion), value: neutralReadout)
             }
+        }
+    }
+
+    /// One row: the title at the start, then the live Kelvin, its ⓘ and the blue-light estimate at
+    /// the end. Reads the same drag-owned value as the large readout.
+    private func inlineTicker(_ kelvin: Kelvin) -> some View {
+        let displayKelvin = interactionStrength
+            .map { WarmthLevel(strength: $0).kelvin(warmestPoint: model.state.warmestPoint) }
+            ?? kelvin
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(headerTitle)
+                .font(Theme.Typography.ui(12.5, weight: .semibold))
+                .foregroundStyle(Theme.Color.textPrimary)
+            Spacer(minLength: 8)
+            HStack(alignment: .firstTextBaseline, spacing: 1) {
+                Text(displayKelvin.displayValue.formatted(.number))
+                    .font(Theme.Typography.serif(22))
+                    .monospacedDigit()
+                Text("K")
+                    .font(Theme.Typography.serif(13))
+                Image(systemName: "info.circle")
+                    .font(.system(size: 11))
+                    .foregroundStyle(showKelvinInfo ? Theme.Color.accentText : Theme.Color.textFaint)
+                    .onHover { showKelvinInfo = $0 }
+                    .accessibilityLabel("What is Kelvin?")
+                    .accessibilityHint(kelvinInfoText)
+                    .padding(.leading, 4)
+            }
+            .foregroundStyle(Theme.Color.accentText)
+            .shadow(color: Theme.Color.accent.opacity(0.35), radius: 8, y: 1)
+            .animation(isPressing ? nil : Theme.Motion.warm(reduceMotion: reduceMotion), value: displayKelvin.displayValue)
+            .accessibilityElement()
+            .accessibilityLabel("\(headerTitle) \(displayKelvin.displayValue) Kelvin")
+            BlueLightReductionLabel(kelvin: displayKelvin, animated: !isPressing)
         }
     }
 

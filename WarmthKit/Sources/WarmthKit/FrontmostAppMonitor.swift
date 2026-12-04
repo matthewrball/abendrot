@@ -289,7 +289,7 @@ public final class FrontmostAppMonitor {
     /// its popover, or Settings), it follows the last other app in front, so the published
     /// `isFrontAppFullScreenPaused` is about that app on every display (#40). The engine still gets
     /// Abendrot's bundle ID, so these displays reach an exclusion only if Abendrot itself was added
-    /// to Excluded apps by hand.
+    /// to Paused apps by hand.
     nonisolated static func windowReportPID(frontmost: pid_t?, ownPID: pid_t, lastOther: pid_t?) -> pid_t? {
         guard let frontmost else { return nil }
         guard frontmost == ownPID, let lastOther else { return frontmost }

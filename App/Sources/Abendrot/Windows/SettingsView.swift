@@ -4,16 +4,16 @@ import SwiftUI
 // MARK: - SettingsTab
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, displays, advanced, statistics, updates, about
+    case general, warmth, pause, displays, advanced, about
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .general: return "General"
+        case .warmth: return "Warmth"
+        case .pause: return "Pause"
         case .displays: return "Displays"
         case .advanced: return "Advanced"
-        case .statistics: return "Statistics"
-        case .updates: return "Updates"
         case .about: return "About"
         }
     }
@@ -21,10 +21,10 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .general: return "gearshape"
+        case .warmth: return "sunset"
+        case .pause: return "pause.circle"
         case .displays: return "display.2"
         case .advanced: return "slider.horizontal.3"
-        case .statistics: return "chart.bar.xaxis"
-        case .updates: return "arrow.down.circle"
         case .about: return "info.circle"
         }
     }
@@ -32,19 +32,20 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 
 // MARK: - SettingsView
 //
-// The Settings window body (tabs: General / Displays / Advanced / Statistics
-// / Updates / About). Hosted by the programmatic `SettingsWindowController`
-// so the "frosted ember" glass chrome actually renders (a SwiftUI `Window` scene
-// resets `.fullSizeContentView`; see reference doc). Settings double as onboarding +
-// trust-builder (CleanShot X pattern).
-//
-// This structural pass lays out the tab shell + representative controls per tab; the
-// deep editors (custom-schedule picker, exclusion picker, shortcut recorder) are
-// marked TODO and wired in a later milestone.
+// The Settings window body: a compact window with tabs General / Warmth / Pause / Displays /
+// Advanced / About (#35). Each tab fits the window in its usual state; a longer one (the
+// late-night stage switched on, three or more displays) scrolls inside the detail column while
+// the window and sidebar stay put. Hosted by the programmatic `SettingsWindowController` so the
+// "frosted ember" glass chrome renders (a SwiftUI `Window` scene resets `.fullSizeContentView`).
 struct SettingsView: View {
+    static let sidebarWidth: CGFloat = 150
+    /// The view's size below the window's transparent title bar (#35). The window adds the title
+    /// bar's height on top, 28 points before macOS 26 and 32 on it, for a window of about 600 x 470.
+    static let contentSize = CGSize(width: 600, height: 442)
+
     @ObservedObject var model: AppModel
-    /// Screenshot harness only: render the detail column WITHOUT its ScrollView so the view hugs the
-    /// tab's natural height (the live window does this via `fitDetailContentHeight`; ImageRenderer can't).
+    /// Screenshot harness only: render the detail column without its ScrollView so the shot shows
+    /// the tab's natural height, which is how the harness proves a tab fits the window.
     var scrolls: Bool = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focusedTab: SettingsTab?
@@ -68,7 +69,7 @@ struct SettingsView: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
-                VStack(spacing: 4) {
+                VStack(spacing: 2) {
                     ForEach(visibleTabs) { tab in
                         SettingsSidebarButton(
                             tab: tab,
@@ -88,8 +89,8 @@ struct SettingsView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 14)
-                .padding(.top, 14)
+                .padding(.horizontal, 10)
+                .padding(.top, 10)
 
                 Spacer(minLength: 12)
                 // Hide the sidebar branding on About (it duplicates the About-page header). Animate
@@ -98,31 +99,30 @@ struct SettingsView: View {
                 // removal transition snapped instead of sliding . Stays in the layout (offset
                 // off-screen + faded) so nothing reflows.
                 SidebarBranding()
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 14)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .opacity(model.settingsTab == .about ? 0 : 1)
                     .offset(x: model.settingsTab == .about ? -200 : 0)
                     .accessibilityHidden(model.settingsTab == .about)   // off-screen: leave the focus order
                     .animation(Theme.Motion.controlReveal(reduceMotion: reduceMotion), value: model.settingsTab)
             }
-            .frame(width: 180)
+            .frame(width: Self.sidebarWidth)
             .frame(maxHeight: .infinity)
 
             Divider()
 
             if scrolls {
                 ScrollView { detailColumn }
-                    .onPreferenceChange(SettingsContentHeightKey.self) { height in
-                        Task { @MainActor in SettingsWindowController.fitDetailContentHeight(height) }
-                    }
+                    // A fresh scroll position per tab, so a deep link never opens part-way down.
+                    .id(model.settingsTab)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 detailColumn
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
         }
-        .frame(minWidth: 680, minHeight: 480)
+        .frame(minWidth: Self.contentSize.width, minHeight: Self.contentSize.height)
         .background(FrostBackground())
         .onChange(of: focusedTab) { _ in
             if NSApp.currentEvent?.type == .keyDown {
@@ -133,33 +133,23 @@ struct SettingsView: View {
 
     private var detailColumn: some View {
         tabBody
-            .padding(24)
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+            .padding(.bottom, 16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(GeometryReader { proxy in
-                // Report the current tab's natural content height so the window can hug it.
-                Color.clear.preference(key: SettingsContentHeightKey.self, value: proxy.size.height)
-            })
     }
 
     @ViewBuilder
     private var tabBody: some View {
         switch model.settingsTab {
         case .general: GeneralTab(model: model)
+        case .warmth: WarmthTab(model: model)
+        case .pause: PauseTab(model: model)
         case .displays: DisplaysTab(model: model)
         case .advanced: AdvancedTab(model: model)
-        case .statistics: StatisticsTab(model: model)
-        case .updates: UpdatesTab(model: model)
         case .about: AboutTab()
         }
     }
-}
-
-/// The current tab's natural content height (measured inside the detail ScrollView) so the Settings
-/// window can size itself to hug whatever tab/mode is showing — see
-/// `SettingsWindowController.fitDetailContentHeight`.
-private struct SettingsContentHeightKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
 // MARK: - Sidebar row
@@ -178,20 +168,20 @@ private struct SettingsSidebarButton: View {
         Button(action: action) {
             Label {
                 Text(titleText)
-                    .font(Theme.Typography.ui(13, weight: .semibold))
+                    .font(Theme.Typography.ui(12.5, weight: .semibold))
                     .lineLimit(1)
                     .allowsTightening(true)
                     .minimumScaleFactor(0.9)
                     .fixedSize(horizontal: true, vertical: false)
             } icon: {
                 Image(systemName: tab.icon)
-                    .font(.system(size: 14, weight: .medium))
-                    .frame(width: 24)
+                    .font(.system(size: 13, weight: .medium))
+                    .frame(width: 22)
             }
             .labelStyle(.titleAndIcon)
             .foregroundStyle(isSelected ? Theme.Color.inkOnAccent : Theme.Color.textPrimary)
-            .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
-            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+            .padding(.horizontal, 8)
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -240,15 +230,15 @@ struct TabHeader: View {
     let title: String
     let subtitle: String
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(title)
-                .font(Theme.Typography.ui(16, weight: .semibold))
+                .font(Theme.Typography.ui(15, weight: .semibold))
                 .foregroundStyle(Theme.Color.textPrimary)
             Text(subtitle)
-                .font(Theme.Typography.ui(12.5))
+                .font(Theme.Typography.ui(11.5))
                 .foregroundStyle(Theme.Color.textMuted)
         }
-        .padding(.bottom, 20)
+        .padding(.bottom, 4)
     }
 }
 
@@ -276,11 +266,11 @@ private struct SidebarBranding: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             AppIconView()
-                .frame(width: 32, height: 32)
+                .frame(width: 24, height: 24)
             Text("Abendrot")
-                .font(Theme.Typography.serif(15))
+                .font(Theme.Typography.serif(13))
                 .foregroundStyle(Theme.Color.textPrimary)
-            BylineLink()
+            BylineLink(fontSize: 10.5)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 10)
